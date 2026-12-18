@@ -1,0 +1,13 @@
+.git
+.agents
+.state
+.venv
+**/node_modules
+**/.next
+infra/cdk.out
+frontend
+tests
+benchmarks
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

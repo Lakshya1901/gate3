@@ -1,0 +1,6 @@
+[
+  {"id":"lotus","name":"Lotus Night Shelter","capacity":12,"occupied":6,"policy":"general","accessibility":["step_free","wheelchair"],"latitude":28.5659,"longitude":77.2085,"verified_minutes_ago":4},
+  {"id":"cedar","name":"Cedar Family Shelter","capacity":10,"occupied":5,"policy":"family","accessibility":["step_free","wheelchair"],"latitude":28.5680,"longitude":77.2092,"verified_minutes_ago":9},
+  {"id":"peepal","name":"Peepal Night Shelter","capacity":8,"occupied":7,"policy":"general","accessibility":["step_free"],"latitude":28.5674,"longitude":77.2102,"verified_minutes_ago":13},
+  {"id":"birch","name":"Birch Night Shelter","capacity":9,"occupied":4,"policy":"women","accessibility":[],"latitude":28.5701,"longitude":77.2125,"verified_minutes_ago":105}
+]

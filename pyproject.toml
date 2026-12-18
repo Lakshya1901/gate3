@@ -1,0 +1,16 @@
+[project]
+name = "gate3"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115,<1", "pydantic>=2.10,<3", "uvicorn>=0.34,<1", "boto3>=1.37,<2", "ortools>=9.12,<10", "mangum>=0.19,<1", "PyJWT[crypto]>=2.10,<3"]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "httpx>=0.28,<1", "ruff>=0.11,<1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["tests"]
+markers = ["dynamo: requires a running DynamoDB Local service"]
+
+[tool.ruff]
+src = ["backend", "tests"]
