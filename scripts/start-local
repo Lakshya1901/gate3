@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+export GATE3_STORAGE="${GATE3_STORAGE:-dynamo}"
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$PWD/.state/uv}"
+export npm_config_cache="${npm_config_cache:-$PWD/.state/npm}"
+export PYTHONPATH="$PWD/backend"
+export NEXT_TELEMETRY_DISABLED=1
+
+uv sync --locked
+npm --prefix frontend ci --no-audit --no-fund
+if [[ "$GATE3_STORAGE" == dynamo ]]; then
+  if ! docker compose up -d; then
+    echo 'DynamoDB Local did not start. To use the SQLite simulation, run GATE3_STORAGE=sqlite ./scripts/start-local.' >&2
+    exit 1
+  fi
+fi
+
+.venv/bin/uvicorn gate3.main:app --host 127.0.0.1 --port 8011 &
+api_pid=$!
+trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+
+ready=false
+for attempt in {1..30}; do
+  if ! kill -0 "$api_pid" 2>/dev/null; then
+    exit 1
+  fi
+  if curl --silent --fail --max-time 2 --output /dev/null \
+      --header 'Content-Type: application/json' --data '{"role":"volunteer"}' \
+      http://127.0.0.1:8011/api/demo/session; then
+    ready=true
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$ready" != true ]]; then
+  echo 'The API could not initialize the configured storage adapter.' >&2
+  exit 1
+fi
+
+web_args=(--hostname "${GATE3_WEB_HOST:-127.0.0.1}" --port "${GATE3_WEB_PORT:-3000}")
+if [[ "${1:-}" == "--production" ]]; then
+  npm --prefix frontend run build
+  npm --prefix frontend start -- "${web_args[@]}"
+else
+  npm --prefix frontend run dev -- "${web_args[@]}"
+fi

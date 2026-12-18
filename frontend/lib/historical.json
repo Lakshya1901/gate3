@@ -1,0 +1,11 @@
+{
+  "dataset": "Historical",
+  "night": "2026-12-11",
+  "source": "https://delhishelterboard.in/occupancy-report/index-dt.php",
+  "directory": "https://delhishelterboard.in/occupancy-report/index-ag2.php",
+  "rows": [
+    {"code": "600", "listed_capacity": 20, "reported_occupancy": 26, "directory_category": "General"},
+    {"code": "601", "listed_capacity": 20, "reported_occupancy": 17, "directory_category": "General"},
+    {"code": "550", "listed_capacity": 20, "reported_occupancy": 17, "directory_category": "General"}
+  ]
+}
