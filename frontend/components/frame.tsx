@@ -1,9 +1,18 @@
-import { ArrowUpRight, BedDouble, Building2, CircleHelp, HeartHandshake, Map, Play, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Building2, CircleHelp, HeartHandshake, Map, Play, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { cloud } from '@/lib/cloud-auth'
 import evidence from '@/lib/historical.json'
 import { CloudAccount } from './cloud-account'
+
+export function Gate3Logo({ size = 22 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
+    <path d="M14 52V28C14 18.059 22.059 10 32 10C41.941 10 50 18.059 50 28V52" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" />
+    <path d="M23 52V31C23 26.029 27.029 22 32 22C36.971 22 41 26.029 41 31V52" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
+    <circle cx="32" cy="36" r="4.5" fill="currentColor" />
+    <path d="M9 52H55" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
+  </svg>
+}
 
 export function Frame({
   role, adapter, dataset = 'Simulation', environment = cloud ? 'AWS' : 'Local', children,
@@ -13,7 +22,7 @@ export function Frame({
     <header className="site-header">
       <div className="shell header-inner">
         <Link href="/" className="brand" aria-label="Gate 3 home">
-          <span className="brand-mark"><BedDouble size={21} strokeWidth={2} aria-hidden /></span>
+          <span className="brand-mark"><Gate3Logo size={22} /></span>
           <span>Gate<span className="brand-number">3</span></span>
         </Link>
         <nav className="role-nav" aria-label="Workspace">

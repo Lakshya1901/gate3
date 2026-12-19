@@ -94,7 +94,7 @@ export default function Operations() {
   const [data, setData] = useState<{ inventory: Inventory; reservations: Reservation[] }>()
   const [error, setError] = useState('')
   const [selection, setSelection] = useState<ShelterId | null>(null)
-  const [showMap, setShowMap] = useState(false)
+  const [showMap, setShowMap] = useState(true)
   const [refreshAttempt, setRefreshAttempt] = useState(0)
   const [checkingConnection, setCheckingConnection] = useState(false)
   const siteHeading = useRef<HTMLHeadingElement>(null)
@@ -134,12 +134,23 @@ export default function Operations() {
     }
   }, [refreshAttempt])
   const inventory = data?.inventory
-  const site = inventory?.shelters.find(row => row.id === selection)
+  const shelters = inventory?.shelters ?? []
+  const totalFree = shelters.reduce((sum, row) => sum + (row.intake === 'open' ? row.available : 0), 0)
+  const totalHeld = shelters.reduce((sum, row) => sum + row.held, 0)
+  const totalOccupied = shelters.reduce((sum, row) => sum + row.occupied, 0)
+  const openSites = shelters.filter(row => row.intake === 'open').length
+  const site = shelters.find(row => row.id === selection)
   const selectedStatus = site && inventory && availability(site, inventory.server_time, !!error)
   const active = data?.reservations.filter(row => row.shelter_id === selection) ?? []
-  const paused = inventory?.shelters.filter(row => row.intake === 'paused') ?? []
+  const paused = shelters.filter(row => row.intake === 'paused')
   return <Frame role="operations" adapter={inventory?.adapter} environment={inventory?.environment} dataset={inventory?.dataset}>
     <div className="page-intro"><h1>Shelter operations</h1><p>See available places, active holds, and when caretakers last verified inventory.</p></div>
+    {inventory && <div className="stats cluster-stats" aria-label="Cluster summary">
+      <div><small>Cluster free</small><b className="availability">{totalFree}</b></div>
+      <div><small>Active holds</small><b>{totalHeld}</b></div>
+      <div><small>Occupied</small><b>{totalOccupied}</b></div>
+      <div><small>Open shelters</small><b>{openSites} / {shelters.length}</b></div>
+    </div>}
     {error && (inventory || !cloud ? <ConnectionNotice retrying={checkingConnection} retry={() => {
       setCheckingConnection(true)
       setRefreshAttempt(value => value + 1)
