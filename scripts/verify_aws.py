@@ -51,6 +51,7 @@ def request(url, expected, *, method="GET", token=None, body=None, headers=None)
 def verify_public(web, api):
     for path in (
         "/",
+        "/demo",
         "/volunteer",
         "/shelter",
         "/replay",

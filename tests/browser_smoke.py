@@ -35,7 +35,7 @@ def main():
         if CAPTURE:
             Path(CAPTURE).mkdir(exist_ok=True, parents=True)
             volunteer.screenshot(path=f"{CAPTURE}/home-phone.png", full_page=True)
-        volunteer.get_by_role("link", name="Try the volunteer demo").click()
+        volunteer.get_by_role("link", name="Volunteer view").click()
         caretaker.goto(f"{BASE_URL}/shelter")
         expect(caretaker.get_by_text("No holds awaiting a decision.")).to_be_visible()
         caretaker.get_by_text("Manage inventory", exact=True).click()

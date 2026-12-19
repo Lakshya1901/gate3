@@ -3,13 +3,15 @@
 import { ArrowUpRight, Building2, HeartHandshake, Map, Play } from 'lucide-react'
 import Link from 'next/link'
 import { cloud } from '@/lib/cloud-auth'
-import { Frame, Notice } from './frame'
+import { Frame } from './frame'
 
 export default function DemoStage() {
   return <Frame role="home" environment={cloud ? 'AWS' : 'Local'}>
     <div className="page-intro">
       <h1>Live two-role handoff</h1>
-      <p>Run the volunteer phone flow on the left and the Lotus shelter caretaker desk on the right in one view.</p>
+      <p>{cloud
+        ? 'Open the volunteer and Lotus caretaker views in separate browser sessions, such as a regular and a private window. Sign in with the sandbox account for each role.'
+        : 'Run the volunteer phone flow and the Lotus shelter caretaker desk side by side.'}</p>
     </div>
 
     <ol className="demo-steps" aria-label="Walkthrough steps">
@@ -19,25 +21,21 @@ export default function DemoStage() {
       <li><strong>4. Verify</strong><span>Open Operations or Replay to see cluster stock and CP-SAT joint allocation.</span></li>
     </ol>
 
-    {cloud && <Notice>
-      Hosted AWS mode enforces scoped Cognito sign-in per role. Sign in with your volunteer and Lotus caretaker sandbox accounts in each pane, or explore the CP-SAT Replay directly.
-    </Notice>}
-
     <div className="demo-stage-grid">
       <section className="demo-pane demo-phone-pane" aria-label="Volunteer phone view">
         <header className="demo-pane-header">
-          <span><HeartHandshake size={16} aria-hidden /> Volunteer · 390px phone</span>
-          <Link href="/volunteer" target="_blank" rel="noopener noreferrer">Open full tab <ArrowUpRight size={14} aria-hidden /></Link>
+          <span><HeartHandshake size={16} aria-hidden /> {cloud ? 'Volunteer' : 'Volunteer · 390px phone'}</span>
+          <Link href="/volunteer" target="_blank" rel="noopener noreferrer">Open volunteer view <ArrowUpRight size={14} aria-hidden /></Link>
         </header>
-        <iframe title="Volunteer phone demo" src="/volunteer" className="demo-frame demo-frame-phone" />
+        {!cloud && <iframe title="Volunteer phone demo" src="/volunteer" className="demo-frame demo-frame-phone" />}
       </section>
 
       <section className="demo-pane demo-desk-pane" aria-label="Caretaker desk view">
         <header className="demo-pane-header">
           <span><Building2 size={16} aria-hidden /> Caretaker · Lotus Night Shelter</span>
-          <Link href="/shelter?site=lotus" target="_blank" rel="noopener noreferrer">Open full tab <ArrowUpRight size={14} aria-hidden /></Link>
+          <Link href="/shelter?site=lotus" target="_blank" rel="noopener noreferrer">Open caretaker view <ArrowUpRight size={14} aria-hidden /></Link>
         </header>
-        <iframe title="Caretaker shelter demo" src="/shelter?site=lotus" className="demo-frame demo-frame-desk" />
+        {!cloud && <iframe title="Caretaker shelter demo" src="/shelter?site=lotus" className="demo-frame demo-frame-desk" />}
       </section>
     </div>
 
