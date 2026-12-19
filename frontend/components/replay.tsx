@@ -8,7 +8,7 @@ import { DatasetBadge, Frame, HistoricalEvidence, Notice } from './frame'
 
 const scenarios = {
   historical: '11 December occupancy', family: 'Family packing', surge: 'Demand surge', closure: 'Shelter closure',
-  access: 'Access bottleneck', race: 'Last-place race', retry: 'Lost-response retry', expiry: '15-second expiry',
+  access: 'Access bottleneck', race: '20 requests, 3 places', retry: 'Lost-response retry', expiry: '15-second expiry',
 } as const
 type Scenario = keyof typeof scenarios
 type Static = 'family' | 'surge' | 'closure' | 'access'

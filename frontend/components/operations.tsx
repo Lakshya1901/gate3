@@ -4,7 +4,7 @@ import { ArrowUpRight, BedDouble, ChevronRight, Map as MapIcon, MapPin } from 'l
 import type { Map as MapInstance, Marker as MapMarker } from 'maplibre-gl'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ageLabel, api, getSession, headers, message, profileNames, result } from '@/lib/api'
+import { ageLabel, api, getSession, headers, message, profileNames, result, verificationOverdue } from '@/lib/api'
 import type { Inventory, Reservation, Shelter, ShelterId } from '@/lib/api'
 import { cloud, signIn } from '@/lib/cloud-auth'
 import { ConnectionNotice, DatasetBadge, Frame, Notice } from './frame'
@@ -15,8 +15,7 @@ const style = process.env.NEXT_PUBLIC_GATE3_MAP_STYLE ?? 'https://basemaps.carto
 function availability(site: Shelter, checkedAt: string, disconnected: boolean) {
   if (disconnected) return { label: 'Last reported', marker: '?', current: false }
   if (site.intake === 'paused') return { label: 'Paused', marker: '×', current: false }
-  // Match FRESHNESS_MINUTES in the server's eligibility check.
-  if (Date.parse(checkedAt) - Date.parse(site.last_verified) >= 90 * 60_000) {
+  if (verificationOverdue(site.last_verified, checkedAt)) {
     return { label: 'Verification overdue', marker: '?', current: false }
   }
   return { label: `${site.available} free`, marker: String(site.available), current: true }
@@ -135,7 +134,8 @@ export default function Operations() {
   }, [refreshAttempt])
   const inventory = data?.inventory
   const shelters = inventory?.shelters ?? []
-  const totalFree = shelters.reduce((sum, row) => sum + (row.intake === 'open' ? row.available : 0), 0)
+  const verifiedFree = inventory?.shelters.reduce((sum, row) =>
+    sum + (availability(row, inventory.server_time, false).current ? row.available : 0), 0) ?? 0
   const totalHeld = shelters.reduce((sum, row) => sum + row.held, 0)
   const totalOccupied = shelters.reduce((sum, row) => sum + row.occupied, 0)
   const openSites = shelters.filter(row => row.intake === 'open').length
@@ -145,10 +145,10 @@ export default function Operations() {
   const paused = shelters.filter(row => row.intake === 'paused')
   return <Frame role="operations" adapter={inventory?.adapter} environment={inventory?.environment} dataset={inventory?.dataset}>
     <div className="page-intro"><h1>Shelter operations</h1><p>See available places, active holds, and when caretakers last verified inventory.</p></div>
-    {inventory && <div className="stats cluster-stats" aria-label="Cluster summary">
-      <div><small>Cluster free</small><b className="availability">{totalFree}</b></div>
-      <div><small>Active holds</small><b>{totalHeld}</b></div>
-      <div><small>Occupied</small><b>{totalOccupied}</b></div>
+    {inventory && <div className="stats cluster-stats" role="group" aria-label="Cluster summary">
+      <div><small>{error ? 'Last reported free' : 'Verified free'}</small><b className={error ? 'muted' : 'availability'}>{verifiedFree}</b></div>
+      <div><small>Places held</small><b>{totalHeld}</b></div>
+      <div><small>Places occupied</small><b>{totalOccupied}</b></div>
       <div><small>Open shelters</small><b>{openSites} / {shelters.length}</b></div>
     </div>}
     {error && (inventory || !cloud ? <ConnectionNotice retrying={checkingConnection} retry={() => {

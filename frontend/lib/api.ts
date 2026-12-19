@@ -108,3 +108,8 @@ export function ageLabel(verified: string, now: string) {
   if (mins >= 60) return `${Math.floor(mins / 60)}h ${mins % 60}m ago`
   return mins === 0 ? 'just now' : `${mins} min ago`
 }
+
+export function verificationOverdue(verified: string, now: string) {
+  // Match FRESHNESS_MINUTES in the server's eligibility check.
+  return Date.parse(now) - Date.parse(verified) >= 90 * 60_000
+}

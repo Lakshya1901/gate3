@@ -175,7 +175,7 @@ def main():
         if CAPTURE:
             phone_replay.screenshot(path=f"{CAPTURE}/replay-phone.png", full_page=True)
         for scenario, expected_text in (
-            ("race", "received HTTP 409"),
+            ("race", "3 holds · 17 capacity conflicts."),
             ("retry", "original result was replayed"),
             ("expiry", "released its place"),
         ):
@@ -184,29 +184,35 @@ def main():
             expect(replay.get_by_text(expected_text, exact=False)).to_be_visible(
                 timeout=25_000
             )
+            if scenario == "race":
+                expect(replay.get_by_text("0 free · 3 held", exact=True)).to_be_visible()
 
         operations = caretaker_context.new_page()
         operations.goto(f"{BASE_URL}/operations")
-        expect(operations.get_by_role("button", name="Show map")).to_be_visible()
+        shelter_list = operations.locator(".inventory-list")
+        verified_free = operations.get_by_role("group", name="Cluster summary").get_by_text(
+            "Verified free", exact=True
+        )
+        expect(verified_free.locator("..").locator("b")).to_have_text("9")
         expect(
-            operations.get_by_role(
+            shelter_list.get_by_role(
                 "button", name=re.compile(r"Birch Night Shelter.*Verification overdue")
             )
         ).to_be_visible()
-        operations.get_by_role(
+        shelter_list.get_by_role(
             "button", name="Lotus Night Shelter", exact=False
         ).click()
         expect(
             operations.get_by_role("link", name="Open caretaker desk")
         ).to_have_attribute("href", "/shelter?site=lotus")
-        operations.get_by_role("button", name="Show map").click()
         expect(
             operations.get_by_label("Map of synthetic shelter coordinates")
         ).to_be_visible()
         operations.get_by_role("button", name="Hide map").click()
+        expect(operations.get_by_role("button", name="Show map")).to_be_visible()
         phone_operations = volunteer_context.new_page()
         phone_operations.goto(f"{BASE_URL}/operations")
-        phone_operations.get_by_role(
+        phone_operations.locator(".inventory-list").get_by_role(
             "button", name="Cedar Family Shelter", exact=False
         ).click()
         expect(
@@ -262,9 +268,37 @@ def main():
         expect(volunteer.get_by_role("button", name="Find shelters")).to_be_enabled()
         volunteer.unroute("**/api/shelters", expire_volunteer_session)
 
+        caretaker.get_by_role("button", name="Check out", exact=False).click()
+        expect(
+            caretaker.get_by_text("Group checked out. Places released.")
+        ).to_be_visible()
+        caretaker.get_by_label("Demo shelter").select_option("lotus")
+        pause_intake = caretaker.get_by_role("button", name="Pause intake")
+        manage_inventory = caretaker.get_by_text("Manage inventory", exact=True)
+        expect(manage_inventory).to_be_visible()
+        if not pause_intake.is_visible():
+            manage_inventory.click()
+        volunteer.get_by_role("button", name="Wheelchair access").click()
+        volunteer.get_by_role("button", name="Find shelters").click()
+        request_lotus = lotus.get_by_role("button", name="Request hold")
+        expect(request_lotus).to_be_enabled()
+
+        pause_intake.click()
+        expect(
+            volunteer.get_by_text("Shelter availability changed.", exact=False)
+        ).to_be_visible()
+        expect(request_lotus).to_be_disabled()
+        volunteer.get_by_role("button", name="Refresh availability").click()
+        expect(lotus).to_have_count(0)
+        expect(cedar.get_by_role("button", name="Request hold")).to_be_enabled()
+        expect(volunteer.get_by_role("heading", name="Family · 3 people")).to_be_visible()
+        expect(volunteer.locator(".group-summary")).to_contain_text("Wheelchair access")
+        caretaker.get_by_role("button", name="Resume intake").click()
+        expect(pause_intake).to_be_enabled()
+
         assert not errors, errors
         print(
-            "Browser smoke passed: handoff, decline, code and session recovery, allocation replay, three live cases and operations."
+            "Browser smoke passed: handoff, availability changes, decline, code and session recovery, allocation replay, three live cases and operations."
         )
         browser.close()
 

@@ -13,6 +13,8 @@ from .service import Failure, Handoff
 from .storage import SQLiteStorage, seed
 
 SLOTS = BoundedSemaphore(1)
+RACE_REQUESTS = 20
+RACE_PLACES = 3
 
 
 def scenario_result(service, name, tenant, state):
@@ -43,7 +45,7 @@ def scenario_result(service, name, tenant, state):
             return {"result": exc.body.code}, False, exc.status
 
     if name == "race":
-        gate = Barrier(2)
+        gate = Barrier(RACE_REQUESTS)
 
         def race(_):
             volunteer = actor()
@@ -51,17 +53,20 @@ def scenario_result(service, name, tenant, state):
             gate.wait(timeout=5)
             return hold(volunteer, placement, uuid4().hex)
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            responses = list(pool.map(race, range(2)))
-        winners = sum(status is None for _, _, status in responses)
-        if winners != 1 or sorted(status or 201 for _, _, status in responses) != [
-            201,
-            409,
-        ]:
-            raise RuntimeError("Expected one hold and one capacity conflict.")
+        with ThreadPoolExecutor(max_workers=RACE_REQUESTS) as pool:
+            responses = list(pool.map(race, range(RACE_REQUESTS)))
+        holds = sum(status is None for _, _, status in responses)
+        conflicts = sum(
+            status == 409 and result.get("result") == "placement_unavailable"
+            for result, _, status in responses
+        )
+        if holds != RACE_PLACES or holds + conflicts != RACE_REQUESTS:
+            raise RuntimeError(
+                "The capacity race did not produce the expected holds and conflicts."
+            )
         detail = [
-            f"Volunteer {index + 1} received HTTP {status or 201}."
-            for index, (_, _, status) in enumerate(responses)
+            f"{len(responses)} simultaneous requests for {RACE_PLACES} places.",
+            f"{holds} holds · {conflicts} capacity conflicts.",
         ]
     elif name == "retry":
         volunteer, key = actor(), uuid4().hex
@@ -133,6 +138,9 @@ def live_run(original, name):
                 demo, original.clock, original.secret, timedelta(seconds=15)
             )
             state = seed(service.clock())
+            if name == "race":
+                shelter = state.shelters["peepal"]
+                shelter.capacity = shelter.occupied + shelter.held + RACE_PLACES
             demo.put(None, state)
             try:
                 detail, available, held = scenario_result(service, name, scope, state)

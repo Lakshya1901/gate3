@@ -41,13 +41,15 @@ export default function Home() {
       <div><BedDouble size={21} aria-hidden /><strong>Caretaker confirms</strong><p>The shelter decides whether it can take the group.</p></div>
       <div><KeyRound size={21} aria-hidden /><strong>Group checks in</strong><p>Use the same short code for everyone in the group.</p></div>
     </section>
-    <section className="home-aws-strip" aria-label="Built on AWS">
-      <span>Built on AWS</span>
+    <section className="home-aws-strip" aria-label="AWS integration">
+      <span>{cloud ? 'AWS deployment' : 'Verified locally'}</span>
       <ul>
-        <li>DynamoDB TransactWriteItems</li>
-        <li>Cognito Scoped JWT</li>
-        <li>EventBridge Lease Sweep</li>
-        <li>DynamoDB Streams → SNS &amp; CloudWatch EMF</li>
+        <li>{cloud ? 'DynamoDB transactions' : 'Boto3 · DynamoDB Local'}</li>
+        {cloud ? <>
+          <li>Cognito role scopes</li>
+          <li>EventBridge lease sweep</li>
+          <li>SNS alerts &amp; CloudWatch metrics</li>
+        </> : <li>AWS CDK stack included</li>}
         <li>OR-Tools CP-SAT Allocator</li>
       </ul>
     </section>

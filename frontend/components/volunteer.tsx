@@ -7,7 +7,7 @@ import {
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import {
-  api, ApiError, forgetSession, getSession, headers, message, operationKey, result,
+  api, ApiError, forgetSession, getSession, headers, message, operationKey, result, verificationOverdue,
 } from '@/lib/api'
 import type { Criteria, Hold, Inventory, Result, Session, Transition } from '@/lib/api'
 import { cloud, signIn } from '@/lib/cloud-auth'
@@ -229,6 +229,13 @@ export default function Volunteer() {
 
   const locked = Boolean(pending || (activeId && (!placement || activeStatuses.includes(placement.reservation.status))))
   const showGroupForm = !locked && !ranked && !placement
+  const latestStock = inventory && ranked && Date.parse(inventory.server_time) >= Date.parse(ranked.server_time)
+    ? inventory : undefined
+  const resultsChanged = ranked && latestStock ? ranked.options.some(({ shelter }) => {
+    const current = latestStock.shelters.find(site => site.id === shelter.id)
+    return !current || current.version !== shelter.version || verificationOverdue(current.last_verified, latestStock.server_time)
+  }) : false
+  const lastReported = offline || resultsChanged
   const group = pending?.body ?? placement?.reservation.requirements ?? criteria
   const draftSize = sizeDraft === undefined ? criteria.size : Number(sizeDraft)
   const validSize = Number.isInteger(draftSize) && draftSize >= 1 && draftSize <= 25
@@ -463,6 +470,10 @@ export default function Volunteer() {
               </div>}
             </>}
           </> : activeId ? <Notice>{copy.refreshingHold}</Notice> : ranked ? <>
+            {resultsChanged && !offline && <div className="connection-notice">
+              <Notice>{copy.resultsChanged}</Notice>
+              <button type="button" className="primary" disabled={!!busy} onClick={() => void find()}>{copy.refreshAvailability}</button>
+            </div>}
             <div className="list-caption"><span>{copy.eligible(ranked.options.length)}</span><span>{copy.distanceHeading}</span></div>
             {ranked.options.length === 0 && <>
               <Notice>{copy.noFit}</Notice>
@@ -474,9 +485,9 @@ export default function Volunteer() {
             <div className="options-list">
               {ranked.options.map((option, index) => <article className={`option-card${index === 0 ? ' option-best' : ''}`} key={option.shelter.id}>
                 <div className="option-top"><h3 lang="en">{option.shelter.name}</h3>{index === 0 && <span className="recommended">{copy.bestMatch}</span>}</div>
-                <div className="option-meta"><span><MapPin size={14} aria-hidden /> {copy.distance(option.distance_m)}</span><span><Clock3 size={14} aria-hidden /> {copy.verified(option.shelter.last_verified, ranked.server_time)}</span><span className={offline ? 'muted' : 'availability'}>{copy.free(option.shelter.available, offline)}</span></div>
+                <div className="option-meta"><span><MapPin size={14} aria-hidden /> {copy.distance(option.distance_m)}</span><span><Clock3 size={14} aria-hidden /> {copy.verified(option.shelter.last_verified, latestStock?.server_time ?? ranked.server_time)}</span><span className={lastReported ? 'muted' : 'availability'}>{copy.free(option.shelter.available, lastReported)}</span></div>
                 <details className="rank-details"><summary>{copy.rankingDetails}</summary><p className="option-reasons" lang="en">{option.reasons.join(' · ')}</p><small lang="en">Travel {option.score.travel} · Scarcity {option.score.capacity_preservation} · Utilisation {option.score.utilisation} · Age {option.score.verification_age} · Total {option.score.total}</small></details>
-                <button className={`${index === 0 ? "primary" : "secondary"} request-button`} disabled={!!busy || !session || offline} aria-label={copy.requestAt(option.shelter.name)} onClick={() => void submitHold({
+                <button className={`${index === 0 ? "primary" : "secondary"} request-button`} disabled={!!busy || !session || lastReported} aria-label={copy.requestAt(option.shelter.name)} onClick={() => void submitHold({
                   key: operationKey(), body: { ...criteria, rescue_id: ranked.rescue_id, shelter_id: option.shelter.id },
                 })}>{copy.requestHold} <ArrowRight size={16} aria-hidden /></button>
               </article>)}
