@@ -175,6 +175,20 @@ export default function Volunteer() {
           }) : undefined] as const
         const [stock, status] = await Promise.all(requests)
         if (!alive) return
+        if (stock.response.status === 401 || status?.response.status === 401) {
+          forgetSession('volunteer')
+          if (!cloud) {
+            clearHandoff()
+            sessionStorage.removeItem(pendingKey)
+            setPending(undefined)
+          } else {
+            setPlacement(undefined)
+            setRanked(undefined)
+          }
+          setOffline(true)
+          setSession(undefined)
+          return
+        }
         setInventory(result(stock))
         if (status) {
           try {
@@ -222,7 +236,7 @@ export default function Volunteer() {
     size: group.size,
     landmark: group.landmark ?? initial.landmark,
     profile: group.profile ?? initial.profile,
-    stay_together: group.stay_together ?? initial.stay_together,
+    stay_together: initial.stay_together,
     access: group.access ?? initial.access,
   }
 
@@ -390,7 +404,6 @@ export default function Volunteer() {
                 </select><ChevronDown className="select-chevron" size={16} aria-hidden /></div>
               </div>
             </div>
-            <label className="together"><input type="checkbox" checked={criteria.stay_together} onChange={event => edit({ stay_together: event.target.checked })} /><span>{copy.stayTogether}</span><small className="muted">{copy.oneSite}</small></label>
             <div className="field access-field">
               <label id="access-label"><Accessibility size={16} aria-hidden /> {copy.accessibility}</label>
               <div className="chips" role="group" aria-labelledby="access-label">

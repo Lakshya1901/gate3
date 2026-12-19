@@ -239,9 +239,32 @@ def main():
             hindi.screenshot(path=f"{CAPTURE}/volunteer-hindi.png", full_page=True)
         hindi.get_by_role("button", name="English", exact=True).click()
         expect(hindi.get_by_role("heading", name="Shelter options")).to_be_visible()
+
+        expired = None
+
+        def expire_volunteer_session(route):
+            nonlocal expired
+            authorization = route.request.headers["authorization"]
+            if expired is None:
+                expired = authorization
+            if authorization == expired:
+                route.fulfill(
+                    status=401,
+                    json={"code": "session_invalid", "message": "Session expired."},
+                )
+            else:
+                route.continue_()
+
+        with volunteer.expect_response(
+            lambda response: response.url.endswith("/api/demo/session") and response.ok
+        ):
+            volunteer.route("**/api/shelters", expire_volunteer_session)
+        expect(volunteer.get_by_role("button", name="Find shelters")).to_be_enabled()
+        volunteer.unroute("**/api/shelters", expire_volunteer_session)
+
         assert not errors, errors
         print(
-            "Browser smoke passed: handoff, decline, code recovery, allocation replay, three live cases and operations."
+            "Browser smoke passed: handoff, decline, code and session recovery, allocation replay, three live cases and operations."
         )
         browser.close()
 

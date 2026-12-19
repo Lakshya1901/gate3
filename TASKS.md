@@ -35,6 +35,7 @@ when the connection drops.
 ## Phase 5 · Submission draft
 
 The repository setup, architecture, AWS deployment and teardown, cost
-assumptions, benchmark report, writeup, interview prompts and 170-second shot
-list are prepared. The event-window commits are local. AWS proof, video
-recording, publication and submission remain pending.
+assumptions, benchmark report, writeup, interview prompts and recording plan
+are prepared. The event-window commits are on GitHub. The browser handoff and
+transaction tests passed with Boto3 and DynamoDB Local. Hosted AWS verification,
+YouTube publication and organizer submission remain pending.

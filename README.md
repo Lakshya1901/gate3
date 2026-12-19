@@ -70,8 +70,8 @@ environment.
 The server rejects paused intake, verification 90 minutes old or older, an
 incompatible policy, unmet access requirements and insufficient capacity.
 General accepts every explicitly selected profile. Family, Women and Men
-accept their corresponding profiles. Groups stay whole at one site, including
-when the volunteer relaxes the preference. Available places are counts.
+accept their corresponding profiles. Each request keeps the whole group at
+one site. Available places are counts.
 Distance is straight-line from the chosen landmark to a synthetic coordinate.
 
 Lower scores rank higher. The score adds distance in metres, a 250-point

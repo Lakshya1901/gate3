@@ -8,7 +8,7 @@ On 11 December 2026, Delhi’s DUSIB reported 60 nighttime occupants across thre
 
 A volunteer enters a landmark, group size and access needs. Gate 3 filters out incompatible, stale or full shelters. A caretaker confirms a temporary hold and redeems a six-character code when the group arrives. The group needs no beneficiary account, phone or ID. A rejected or expired hold releases the places and lets the volunteer search again.
 
-The AWS SDK for Python (Boto3) drives DynamoDB Local in the verified demo. Conditional transactions update inventory, the reservation and audit records together. In a local test, 20 requests for three places produced three holds and 17 conflicts. Ten identical requests produced one hold and nine safe replays. AWS CDK synthesized an optional cloud stack for API Gateway, Cognito, Lambda, DynamoDB, EventBridge, CloudWatch and Amplify. Hosted AWS verification is pending. [Transaction results](../benchmarks/TRANSACTIONS.md) · [Architecture](ARCHITECTURE.md)
+The AWS SDK for Python (Boto3) drives DynamoDB Local in the verified demo. Conditional transactions update inventory, the reservation and audit records together. At the synthetic Lotus shelter, the hold moved three places from available to held, and check-in moved them to occupied. In a local contention test, 20 requests for three places produced three holds and 17 conflicts. Ten identical requests produced one hold and nine safe replays. AWS CDK synthesized an optional cloud stack for API Gateway, Cognito, Lambda, DynamoDB, EventBridge, CloudWatch and Amplify. Hosted AWS verification is pending. [Transaction results](../benchmarks/TRANSACTIONS.md) · [Architecture](ARCHITECTURE.md)
 
 The synchronized family replay places four people with nearest-first and six with joint allocation. Across 1,000 generated nights, CP-SAT placed 12,016 people versus 11,708 for nearest-first under the same five-minute wave policy. It won on 281 nights, tied on 683 and lost on 36. It also increased average straight-line distance per placed person from 395 to 403 metres. The benchmark measures synthetic allocation only. The demo uses simulated inventory and consenting usability sessions are planned. [Benchmark report](../benchmarks/REPORT.md) · [Field-test script](FIELD-TEST.md)
 
@@ -16,7 +16,7 @@ OpenAI Codex assisted with implementation, tests, documentation and interface it
 
 ## Links and reproduction
 
-- [Public repository destination](https://github.com/Lakshya1901/gate3) is reachable. The code and event-window history still need publication and verification.
+- [Public repository](https://github.com/Lakshya1901/gate3) contains the project and its event-window history.
 - [Local demo instructions](../README.md#run-locally) start the Boto3 and DynamoDB Local workflow. Play the two roles in separate browser sessions and use a fresh synthetic ledger.
 - **YouTube video** · Add the public or unlisted URL after recording and verifying it in a signed-out browser.
 - **Hosted demo, if verified** · Add the tested URL and reviewer access instructions. Keep the demo tenant synthetic and keep credentials out of the public packet. [Deployment runbook](DEPLOYMENT.md)

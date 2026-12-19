@@ -95,9 +95,6 @@ select { appearance: none; padding-right: 34px; font-weight: 700; }
 .stepper { min-height: 44px; display: grid; grid-template-columns: 44px 1fr 44px; border: 1px solid var(--line); background: var(--input); border-radius: 9px; }
 .stepper button { display: grid; place-items: center; color: var(--muted); }
 .stepper button:hover:not(:disabled) { color: var(--amber); background: #2a2d23; border-radius: 7px; }
-.together { display: flex; gap: 8px; align-items: center; font-weight: 750; }
-.together input { width: 17px; height: 17px; accent-color: var(--amber); }
-.together small { margin-left: auto; font-weight: 620; }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .chip { display: inline-flex; gap: 5px; align-items: center; min-height: 35px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: #1e241e; color: var(--muted); font-size: 12px; font-weight: 710; }
 .chip:hover, .chip[aria-pressed="true"] { color: var(--green); border-color: #49634d; background: #25372a; }
