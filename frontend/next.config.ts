@@ -11,6 +11,7 @@ if (staticExport && ![
 
 const config: NextConfig = {
   poweredByHeader: false,
+  devIndicators: false,
   allowedDevOrigins: process.env.CODEX_PREVIEW_HOST ? [process.env.CODEX_PREVIEW_HOST] : [],
   ...(staticExport ? {
     output: 'export',

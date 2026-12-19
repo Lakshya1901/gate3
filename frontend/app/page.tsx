@@ -11,12 +11,13 @@ export default function Home() {
         <h1 id="home-title">Find shelter for the <em>whole group.</em></h1>
         <p>On a winter night near AIIMS Gate 3 in Delhi, a volunteer can ask a suitable shelter to hold space. A caretaker confirms before the group sets out.</p>
         <div className="home-actions">
-          <Link href="/volunteer" className="primary"><HeartHandshake size={18} aria-hidden /> Try the volunteer demo <ArrowRight size={18} aria-hidden /></Link>
+          <Link href="/demo" className="primary"><HeartHandshake size={18} aria-hidden /> Launch split-screen demo <ArrowRight size={18} aria-hidden /></Link>
+          <Link href="/volunteer" className="secondary">Volunteer view</Link>
           <Link href="/replay" className="secondary"><Play size={17} aria-hidden /> Watch the replay</Link>
         </div>
         <p className="home-demo-help">{cloud
-          ? 'Sign in as a volunteer to try the handoff with a sample family of three.'
-          : 'Start with the sample family of three. Request a hold, then open the caretaker demo from the request to confirm and check in.'}</p>
+          ? 'Try the split-screen walkthrough with scoped Cognito accounts, or explore the CP-SAT replay.'
+          : 'Try the volunteer phone and caretaker desk side-by-side in one tab, or open each role separately.'}</p>
       </div>
       <figure className="occupancy-figure">
         <figcaption><span>Historical</span><h2>Night shelter occupancy</h2><p>11 December 2026 · AIIMS Gate 3, Delhi</p></figcaption>
