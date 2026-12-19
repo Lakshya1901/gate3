@@ -149,6 +149,8 @@ summary { cursor: pointer; }
 .check-in-code { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 12px 14px; border: 1px solid #527459; border-radius: 10px; color: var(--green); background: #19271b; }
 .check-in-code span { display: block; font-size: 12px; font-weight: 780; }
 .check-in-code small { flex-basis: 100%; font-size: 12px; }
+.walking-route { flex-basis: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.walking-route small { flex-basis: auto; color: var(--muted); }
 .check-in-code strong { font-size: 31px; line-height: 1.2; letter-spacing: .13em; user-select: all; }
 
 .caretaker-intro { display: flex; justify-content: space-between; align-items: end; gap: 20px; padding-top: 29px; }

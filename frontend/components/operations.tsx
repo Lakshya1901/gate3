@@ -35,6 +35,7 @@ function ShelterMap({ shelters, selected, choose, checkedAt, disconnected }: {
     let instance: MapInstance | undefined
     void import('maplibre-gl').then(module => {
       if (!live || !container.current) return
+      module.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href)
       instance = new module.Map({
         container: container.current, style, center: [77.209, 28.5665], zoom: 14,
         attributionControl: { compact: true }, cooperativeGestures: true,

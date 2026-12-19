@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gate3.api import create_app
-from gate3.dynamo import DynamoStorage
-from gate3.service import Handoff
+from gate3.dynamo import DynamoStorage, head_key, value
+from gate3.service import Handoff, update_shelter
 from gate3.storage import SQLiteStorage
 
 REQUEST = {
@@ -106,6 +106,83 @@ def placed(client, volunteer, shelter_id="lotus"):
     )
     assert response.status_code == 201, response.text
     return response.json()["reservation"]["id"]
+
+
+@pytest.mark.dynamo
+def test_dynamo_shelter_revisions_and_reset():
+    endpoint = os.getenv("GATE3_TEST_DYNAMO_URL")
+    if not endpoint:
+        pytest.skip("Set GATE3_TEST_DYNAMO_URL to run against DynamoDB Local")
+    storage = DynamoStorage(endpoint, "gate3-tests", tenant=f"revisions-{uuid4().hex}")
+    service = Handoff(storage, Clock(), b"test-secret", timedelta(seconds=15))
+    service.reset()
+    revision, original = storage.read()
+    lotus = original.model_copy(deep=True)
+    cedar = original.model_copy(deep=True)
+    update_shelter(lotus, "lotus", occupied=7)
+    cedar.failed_code_attempts["cedar"] = [Clock.now]
+    assert storage.put(revision, lotus, original)
+    assert storage.put(revision, cedar, original)
+    assert not storage.put(revision, lotus, original)
+    assert not storage.put(revision, cedar, original)
+    revision, updated = storage.read()
+    assert updated.shelters["lotus"].occupied == 7
+    assert updated.shelters["cedar"].version == original.shelters["cedar"].version
+    assert updated.failed_code_attempts == {"cedar": [Clock.now]}
+
+    service.reset()
+    stale = updated.model_copy(deep=True)
+    update_shelter(stale, "peepal", occupied=8)
+    assert not storage.put(revision, stale, updated)
+    assert storage.read()[1].run_id != original.run_id
+
+
+@pytest.mark.dynamo
+def test_dynamo_reads_legacy_metadata_until_shelter_is_updated():
+    endpoint = os.getenv("GATE3_TEST_DYNAMO_URL")
+    if not endpoint:
+        pytest.skip("Set GATE3_TEST_DYNAMO_URL to run against DynamoDB Local")
+    tenant = f"legacy-{uuid4().hex}"
+    storage = DynamoStorage(endpoint, "gate3-tests", tenant=tenant)
+    Handoff(storage, Clock(), b"test-secret", timedelta(seconds=15)).reset()
+    _, state = storage.read()
+    state.discrepancies.add("lotus")
+    state.failed_code_attempts["lotus"] = [Clock.now]
+    table = storage.tables["Shelters"]
+    storage.client.update_item(
+        TableName=table,
+        Key=head_key(tenant),
+        UpdateExpression="SET #data = :data",
+        ExpressionAttributeNames={"#data": "data"},
+        ExpressionAttributeValues={
+            ":data": value(
+                state.model_dump_json(
+                    include={
+                        "run_id",
+                        "dataset",
+                        "discrepancies",
+                        "failed_code_attempts",
+                    }
+                )
+            )
+        },
+    )
+    storage.client.update_item(
+        TableName=table,
+        Key={"pk": value(f"{tenant}#{state.run_id}"), "sk": value("lotus")},
+        UpdateExpression="REMOVE revision, discrepancy, failed_attempts",
+    )
+    revision, legacy = storage.read()
+    assert legacy.discrepancies == {"lotus"}
+    assert legacy.failed_code_attempts == {"lotus": [Clock.now]}
+    migrated = legacy.model_copy(deep=True)
+    migrated.discrepancies.clear()
+    migrated.failed_code_attempts.clear()
+    assert storage.put(revision, migrated, legacy)
+    assert not storage.put(revision, migrated, legacy)
+    _, persisted = storage.read()
+    assert not persisted.discrepancies
+    assert not persisted.failed_code_attempts
 
 
 def test_handoff_scopes_balance_and_checkout(demo):

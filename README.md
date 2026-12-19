@@ -86,10 +86,9 @@ breaks ties and the API returns up to three choices.
 ## Ledger and verification
 
 See the [API contract](backend/CONTRACT.md) and [OpenAPI schema](backend/openapi.json).
-The schema generates the browser's API types. DynamoDB Local uses consistent tenant-partition reads and transactional
-revision, inventory, reservation, code, retry and audit writes. SQLite persists
-the same logical ledger in one compare-and-swap record. An AWS CDK stack and
-Cognito authorization path are available for an owner-authorized deployment.
+The schema generates the browser's API types. DynamoDB Local uses consistent tenant-partition reads and per-shelter revisions in transactions that commit inventory, reservation, code, retry and audit changes together. SQLite persists the same logical ledger in one compare-and-swap record.
+
+**Hosted AWS status.** The CDK stack targets Asia Pacific (Mumbai), `ap-south-1`. The project identity passed AWS STS preflight on 20 December 2026. AWS service access blocked provisioning, so the walkthrough and transaction timings below use the local stack. [AWS deployment runbook](docs/DEPLOYMENT.md)
 
 ```sh
 uv sync --locked

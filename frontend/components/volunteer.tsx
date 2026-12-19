@@ -30,8 +30,8 @@ function volunteerProblem(error: unknown): Problem {
   return { raw: error.message, translation }
 }
 
-function HoldDetails({ placement, elapsed, offline, locale }: {
-  placement: Transition; elapsed: number; offline: boolean; locale: VolunteerLocale
+function HoldDetails({ placement, elapsed, offline, locale, inventory }: {
+  placement: Transition; elapsed: number; offline: boolean; locale: VolunteerLocale; inventory?: Inventory
 }) {
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyUnavailable'>()
   const copy = volunteerCopy[locale]
@@ -41,6 +41,10 @@ function HoldDetails({ placement, elapsed, offline, locale }: {
   const seconds = Math.max(0, Math.ceil((Date.parse(row.expires_at) - Date.parse(placement.server_time)) / 1000 - elapsed))
   const remaining = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const code = !offline && row.status === 'confirmed' && seconds > 0 ? placement.code : undefined
+  const destination = code && inventory?.shelters.find(site => site.id === row.shelter_id)
+  const walkingRoute = destination
+    ? `https://www.google.com/maps/dir/?api=1&destination=${destination.latitude},${destination.longitude}&travelmode=walking`
+    : undefined
 
   async function copyCode() {
     if (!code) return
@@ -59,6 +63,10 @@ function HoldDetails({ placement, elapsed, offline, locale }: {
     {code && <div className="check-in-code">
       <div><span>{copy.checkInCode}</span><strong lang="en">{code}</strong></div>
       <button className="secondary" type="button" onClick={() => void copyCode()}><Clipboard size={16} aria-hidden /> {copy.copy}</button>
+      {walkingRoute && <div className="walking-route">
+        <a className="secondary" href={walkingRoute} target="_blank" rel="noopener noreferrer"><Route size={16} aria-hidden /> {copy.walkingRoute} <ArrowUpRight size={14} aria-hidden /></a>
+        {inventory?.dataset === 'Simulation' && <small>{copy.simulationRoute}</small>}
+      </div>}
       <small className={copyFeedback ? undefined : 'sr-only'} role="status">{copyFeedback && copy[copyFeedback]}</small>
     </div>}
     {leased && <p className="remaining" style={locale === 'hi' ? { fontFamily: devanagariFont } : undefined}><Clock3 size={16} aria-hidden /> {seconds > 0 ? copy.timeLeft(remaining) : copy.deadlineReached}</p>}
@@ -456,7 +464,7 @@ export default function Volunteer() {
           <button className="secondary" disabled={!session || !!busy || offline} onClick={() => void submitHold(pending)}>{copy.retryHold}</button>
         </div> :
           placement ? <>
-            <HoldDetails key={`${placement.reservation.id}:${placement.reservation.status}`} placement={placement} elapsed={Math.max(0, (clock - syncedAt) / 1000)} offline={offline} locale={locale} />
+            <HoldDetails key={`${placement.reservation.id}:${placement.reservation.status}`} placement={placement} elapsed={Math.max(0, (clock - syncedAt) / 1000)} offline={offline} locale={locale} inventory={inventory} />
             {placement.reservation.status === 'checked_in' && <button className="secondary alternate-action" onClick={startNextGroup}>{copy.nextGroup} <ArrowRight size={16} aria-hidden /></button>}
             {['rejected', 'expired', 'cancelled', 'checked_out'].includes(placement.reservation.status) &&
               <button className="primary alternate-action" disabled={!!busy || offline} onClick={() => void find()}>{copy.findAnother} <ArrowRight size={16} aria-hidden /></button>}

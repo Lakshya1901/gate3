@@ -209,7 +209,8 @@ class Handoff:
     def reset(self):
         for _ in range(4):
             snapshot = self.storage.read()
-            if self.storage.put(snapshot[0] if snapshot else None, seed(self.clock())):
+            revision, previous = snapshot if snapshot else (None, None)
+            if self.storage.put(revision, seed(self.clock()), previous):
                 return
         raise RuntimeError("Demo ledger is busy")
 

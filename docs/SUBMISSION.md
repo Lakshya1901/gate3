@@ -9,13 +9,13 @@ On 11 December 2026, Delhi’s DUSIB reported 60 nighttime occupants across thre
 
 ### How Gate 3 works
 - **Bilingual mobile volunteer flow (English & हिंदी)**: Enter a landmark, group size, profile, and access needs. Gate 3 filters and ranks shelters by eligibility, distance, capacity, and verification. If availability changes while a volunteer is choosing, they can refresh for a suitable alternative with the same group details.
-- **Single-code caretaker handoff**: Requesting a hold atomically moves places from `Available` → `Held`. The caretaker confirms the hold, issuing a 6-character HMAC-derived code to the volunteer. On arrival, redeeming the code moves the whole group to `Occupied` together. Rejected, cancelled, or expired holds release beds automatically.
+- **Single-code caretaker handoff**: Requesting a hold atomically moves places from `Available` → `Held`. After confirmation, the online volunteer can copy the six-character check-in code or open walking directions in English or Hindi. Redeeming the code moves the whole group to `Occupied`. Rejected, cancelled, or expired holds release beds automatically.
 - **Operations map & walkthrough**: `/operations` gives dispatchers a live MapLibre cluster view. `/demo` runs both roles side by side locally and links to separate role views for Cognito sign-in on AWS.
 - **Joint allocation replay and 1,000-night benchmark.** In the family scenario, nearest-first places **4 people** and the joint plan places **6**. With the same five-minute waves across 1,000 synthetic nights, CP-SAT placed **12,016** people, nearest-first placed **11,708**, and largest-first placed **11,858**. CP-SAT added about 8 metres of average straight-line distance per placed person compared with nearest-first. Largest-first kept 2,808 families together and CP-SAT kept 2,792 together. [Benchmark report](../benchmarks/REPORT.md)
 
 ### Built on AWS
 - **Verified locally with AWS SDK for Python and DynamoDB Local.** Boto3 `TransactWriteItems` atomically updates the shelter inventory, reservation, retry key, code lookup, and audit trail. Against DynamoDB Local, 20 concurrent requests for three places yielded **3 holds and 17 conflicts**, and 10 identical requests yielded **1 hold and 9 safe replays**. [Transaction results](../benchmarks/TRANSACTIONS.md)
-- **Cloud deployment is pending.** The CDK stack defines Amplify Hosting, Cognito, API Gateway, Lambda, Secrets Manager, EventBridge, and DynamoDB Streams, with operational alerts in SNS and metrics in CloudWatch. [Architecture](ARCHITECTURE.md) · [Deployment runbook](DEPLOYMENT.md)
+- **Cloud deployment is pending.** The Mumbai project (`ap-south-1`) passed the identity check on 20 December 2026 and its Free Plan reported `NOT_STARTED`. CloudFormation and DynamoDB returned service subscription errors, and Amplify reported incomplete account signup. The CDK stack synthesizes Amplify, Cognito, API Gateway, Lambda, Secrets Manager, EventBridge, DynamoDB, CloudWatch and SNS. [Architecture](ARCHITECTURE.md) · [Deployment runbook](DEPLOYMENT.md)
 
 *Scope note: The DUSIB snapshot is dated historical data; live shelter inventory and coordinates in this hackathon build are synthetic, with operator-verified field testing planned.*
 
@@ -32,6 +32,8 @@ OpenAI Codex (with the Impeccable design-critique skill) and Gemini assisted wit
 ## 165-second human-narrated video script
 
 Record in **production mode** (`./scripts/start-local --production` or live Amplify URL) with your own voice—no TTS.
+
+Allow five minutes to start the production app and open `/`, `/demo`, `/operations`, `/replay` and the repository. Rehearse the handoff with a synthetic family, then check them out to release the places. Reserve eight minutes for two takes and two minutes to check the audio and legibility of the map and check-in code.
 
 | Time | Visual on screen | Spoken narration |
 | --- | --- | --- |
@@ -58,7 +60,7 @@ Record in **production mode** (`./scripts/start-local --production` or live Ampl
 
 ## Amazon fast-track interview prep
 
-- **Concurrency & Scaling**: Trace `TransactWriteItems` across `Shelters`, `Reservations` (`active#<rescue_id>`), `IdempotencyKeys`, `CodeLookups`, and `AuditEvents`. Explain the trade-off of the pilot tenant `HEAD` lock vs. per-shelter `#version` sharding for 200+ shelters.
+- **Concurrency & Scaling**: Trace the per-shelter revision checks in `TransactWriteItems` and the tenant-run `active#<rescue_id>` guard. Explain why disjoint shelters can commit from the same snapshot and when a read or expiry sweep still spans several shelters.
 - **Event-Driven Reliability**: Explain how EventBridge 1-minute sweeps + lazy read-time expiry guarantee an expired lease never consumes capacity, and how DynamoDB Streams → `AuditDelivery` Lambda → Amazon SNS + CloudWatch EMF decouple alerting without storing PII.
 - **Security**: Explain Cognito PKCE + Pre-Token Generation Lambda (`gate3_tenant`, `gate3_shelter`) enforcing shelter-scoped caretaker authorization at both API Gateway JWT validation and FastAPI route guards.
 - **Optimization**: Explain shared eligibility between the online ranker and CP-SAT batch allocator, and walk through one of the 36 benchmark nights where greedy nearest-first beat wave batching.

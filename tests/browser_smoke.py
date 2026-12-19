@@ -20,13 +20,54 @@ def main():
             permissions=["clipboard-read", "clipboard-write"],
         )
         caretaker_context = browser.new_context(viewport={"width": 1440, "height": 960})
+        errors = []
+        expected_failures = []
+        failure_probes = set()
+
+        def record_console(message):
+            if message.type != "error":
+                return
+            url = message.location["url"]
+            probe = next(
+                (
+                    probe
+                    for probe in failure_probes
+                    if url == probe[0] and probe[1] in message.text
+                ),
+                None,
+            )
+            if probe:
+                failure_probes.remove(probe)
+                expected_failures.append(message.text)
+            else:
+                errors.append(f"{url} {message.text}")
+
+        def watch(page):
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("console", record_console)
+
+        for context in (volunteer_context, caretaker_context):
+            context.on("page", watch)
         volunteer, caretaker = (
             volunteer_context.new_page(),
             caretaker_context.new_page(),
         )
-        errors = []
-        for page in (volunteer, caretaker):
-            page.on("pageerror", lambda error: errors.append(str(error)))
+        stage = caretaker_context.new_page()
+        stage.goto(f"{BASE_URL}/demo")
+        expect(
+            stage.get_by_role("heading", name="Live two-role handoff")
+        ).to_be_visible()
+        expect(
+            stage.frame_locator('iframe[title="Volunteer phone demo"]').get_by_role(
+                "button", name="Find shelters"
+            )
+        ).to_be_visible()
+        expect(
+            stage.frame_locator('iframe[title="Caretaker shelter demo"]').get_by_label(
+                "Check-in code"
+            )
+        ).to_be_visible()
+        stage.close()
 
         volunteer.goto(f"{BASE_URL}/")
         expect(
@@ -82,9 +123,12 @@ def main():
         lotus.get_by_role("button", name="Request hold").click()
         retry_hold = volunteer.get_by_role("button", name="Retry hold")
         expect(retry_hold).to_be_enabled(timeout=12_000)
+        failure_probes.add((f"{BASE_URL}/api/holds", "net::ERR_FAILED"))
         blocked_holds.pop().abort()
         retry_hold.click()
         expect(volunteer.get_by_text("Hold requested", exact=True)).to_be_visible()
+        walking = volunteer.get_by_role("link", name="Open walking route")
+        expect(walking).to_have_count(0)
         assert len(hold_keys) == 2 and hold_keys[0] == hold_keys[1]
         volunteer.unroute("**/api/holds", lose_first_hold_response)
         expect(
@@ -102,14 +146,23 @@ def main():
         expect(volunteer.get_by_text("Shelter confirmed", exact=True)).to_be_visible()
         code = volunteer.locator(".check-in-code strong").inner_text()
         assert re.fullmatch(r"[A-HJ-NP-Z2-9]{6}", code)
+        walking_url = "https://www.google.com/maps/dir/?api=1&destination=28.5659,77.2085&travelmode=walking"
+        expect(walking).to_have_attribute("href", walking_url)
+        volunteer.get_by_role("button", name="हिंदी", exact=True).click()
+        expect(volunteer.get_by_role("link", name="पैदल रास्ता खोलें")).to_have_attribute(
+            "href", walking_url
+        )
+        volunteer.get_by_role("button", name="English", exact=True).click()
         volunteer.get_by_role("button", name="Copy code").click()
         expect(volunteer.get_by_text("Code copied.")).to_be_visible()
         assert volunteer.evaluate("navigator.clipboard.readText()") == code
         volunteer_context.set_offline(True)
         expect(volunteer.get_by_text("Last known · Shelter confirmed")).to_be_visible()
         expect(volunteer.get_by_role("button", name="Copy code")).to_have_count(0)
+        expect(walking).to_have_count(0)
         volunteer_context.set_offline(False)
         expect(volunteer.get_by_role("button", name="Copy code")).to_be_visible()
+        expect(walking).to_be_visible()
         caretaker.get_by_label("Check-in code").fill(f"{code[:3]}-{code[3:]}")
         expect(caretaker.get_by_label("Check-in code")).to_have_value(code)
         caretaker.get_by_role("button", name="Verify and check in").click()
@@ -142,6 +195,9 @@ def main():
         phone_desk.goto(f"{BASE_URL}/shelter")
         expect(phone_desk.get_by_label("Check-in code")).to_be_in_viewport()
         phone_desk.get_by_label("Check-in code").fill("XYZ987")
+        failure_probes.add(
+            (f"{BASE_URL}/api/shelters/lotus/check-in", "404 (Not Found)")
+        )
         phone_desk.get_by_role("button", name="Verify and check in").click()
         expect(phone_desk.locator("#code-error")).to_be_in_viewport()
         if CAPTURE:
@@ -189,6 +245,12 @@ def main():
 
         operations = caretaker_context.new_page()
         operations.goto(f"{BASE_URL}/operations")
+        shelter_map = operations.get_by_label("Map of synthetic shelter coordinates")
+        expect(shelter_map).to_be_visible()
+        expect(shelter_map.locator("canvas")).to_be_visible()
+        expect(
+            shelter_map.get_by_role("button", name="Lotus Night Shelter", exact=False)
+        ).to_be_visible()
         shelter_list = operations.locator(".inventory-list")
         verified_free = operations.get_by_role("group", name="Cluster summary").get_by_text(
             "Verified free", exact=True
@@ -205,9 +267,6 @@ def main():
         expect(
             operations.get_by_role("link", name="Open caretaker desk")
         ).to_have_attribute("href", "/shelter?site=lotus")
-        expect(
-            operations.get_by_label("Map of synthetic shelter coordinates")
-        ).to_be_visible()
         operations.get_by_role("button", name="Hide map").click()
         expect(operations.get_by_role("button", name="Show map")).to_be_visible()
         phone_operations = volunteer_context.new_page()
@@ -223,6 +282,7 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
         hindi_context = browser.new_context(viewport={"width": 320, "height": 760})
+        hindi_context.on("page", watch)
         hindi = hindi_context.new_page()
         hindi.goto(f"{BASE_URL}/volunteer")
         hindi.get_by_role("button", name="हिंदी", exact=True).click()
@@ -264,6 +324,7 @@ def main():
         with volunteer.expect_response(
             lambda response: response.url.endswith("/api/demo/session") and response.ok
         ):
+            failure_probes.add((f"{BASE_URL}/api/shelters", "401 (Unauthorized)"))
             volunteer.route("**/api/shelters", expire_volunteer_session)
         expect(volunteer.get_by_role("button", name="Find shelters")).to_be_enabled()
         volunteer.unroute("**/api/shelters", expire_volunteer_session)
@@ -298,7 +359,9 @@ def main():
 
         assert not errors, errors
         print(
-            "Browser smoke passed: handoff, availability changes, decline, code and session recovery, allocation replay, three live cases and operations."
+            "Browser smoke passed: demo, bilingual handoff, walking directions, decline, "
+            "session recovery, CP-SAT replay, live race/retry/expiry, and Operations. "
+            f"Zero unexpected console errors ({len(expected_failures)} deliberate request failures)."
         )
         browser.close()
 

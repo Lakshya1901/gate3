@@ -7,10 +7,7 @@ import { CloudAccount } from './cloud-account'
 
 export function Gate3Logo({ size = 22 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
-    <path d="M14 52V28C14 18.059 22.059 10 32 10C41.941 10 50 18.059 50 28V52" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" />
-    <path d="M23 52V31C23 26.029 27.029 22 32 22C36.971 22 41 26.029 41 31V52" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-    <circle cx="32" cy="36" r="4.5" fill="currentColor" />
-    <path d="M9 52H55" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
+    <path fill="currentColor" fillRule="evenodd" d="M4 26 32 6l28 20v32H4V26Zm16-1v7h15l-7 6v5h9v4l-2 2H20v6h18l6-6V37h-7l7-6v-6H20Z" />
   </svg>
 }
 

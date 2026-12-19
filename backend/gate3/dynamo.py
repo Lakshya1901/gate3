@@ -8,7 +8,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .models import AuditEvent, Shelter
-from .storage import IdempotentResult, Ledger, StoredReservation
+from .storage import DynamoRevision, IdempotentResult, Ledger, StoredReservation
 
 TABLES = ("Shelters", "Reservations", "IdempotencyKeys", "AuditEvents", "CodeLookups")
 ACTIVE = {"held", "confirmed", "checked_in"}
@@ -137,9 +137,22 @@ class DynamoStorage:
             version = int(before["revision"]["N"])
             ledger = Ledger.model_validate_json(before["data"]["S"])
             part = f"{self.tenant}#{ledger.run_id}"
-            for row in self.records("Shelters", part).values():
+            shelters = self.records("Shelters", part)
+            for row in shelters.values():
                 shelter = Shelter.model_validate_json(row["data"]["S"])
                 ledger.shelters[shelter.id] = shelter
+                if "discrepancy" in row:
+                    if row["discrepancy"]["BOOL"]:
+                        ledger.discrepancies.add(shelter.id)
+                    else:
+                        ledger.discrepancies.discard(shelter.id)
+                if "failed_attempts" in row:
+                    attempts = row["failed_attempts"]["L"]
+                    ledger.failed_code_attempts.pop(shelter.id, None)
+                    if attempts:
+                        ledger.failed_code_attempts[shelter.id] = [
+                            datetime.fromisoformat(entry["S"]) for entry in attempts
+                        ]
             for key, row in self.records("Reservations", part).items():
                 if key.startswith("reservation#"):
                     ledger.reservations[key.removeprefix("reservation#")] = (
@@ -156,11 +169,24 @@ class DynamoStorage:
                     AuditEvent.model_validate_json(row["data"]["S"])
                     for row in sorted(
                         self.records("AuditEvents", part).values(),
-                        key=lambda item: int(item["sequence"]["N"]),
+                        key=lambda item: (
+                            item["sk"]["S"].split("#", 1)[0],
+                            int(item["sequence"]["N"]),
+                            int(item.get("ordinal", {"N": "0"})["N"]),
+                            item["sk"]["S"],
+                        ),
                     )
                 ]
-            if before == self.head():
-                return version, ledger
+            # A transaction can change subsequent query results even when HEAD
+            # stays fixed. Bracket those queries with the shelter revisions.
+            if shelters == self.records("Shelters", part) and before == self.head():
+                return DynamoRevision(
+                    version,
+                    {
+                        key: int(row["revision"]["N"]) if "revision" in row else None
+                        for key, row in shelters.items()
+                    },
+                ), ledger
         raise SnapshotBusy()
 
     def project(self, state):
@@ -172,6 +198,13 @@ class DynamoStorage:
             records["Shelters"][key] = {
                 "data": value(shelter.model_dump_json(exclude_computed_fields=True)),
                 "version": number(shelter.version),
+                "discrepancy": {"BOOL": key in state.discrepancies},
+                "failed_attempts": {
+                    "L": [
+                        value(at.isoformat())
+                        for at in state.failed_code_attempts.get(key, [])
+                    ]
+                },
             }
         for key, row in state.reservations.items():
             reservation = row.reservation
@@ -194,39 +227,89 @@ class DynamoStorage:
             }
         return records
 
-    def put(self, expected: int | None, ledger: Ledger, previous: Ledger | None = None):
-        metadata = ledger.model_dump_json(
-            include={"run_id", "dataset", "discrepancies", "failed_code_attempts"}
-        )
-        head = {
-            "TableName": self.tables["Shelters"],
-            "Item": {
-                **head_key(self.tenant),
-                "revision": number(0 if expected is None else expected + 1),
-                "data": value(metadata),
-            },
-        }
-        if expected is None:
-            head["ConditionExpression"] = "attribute_not_exists(pk)"
-        else:
-            head.update(
-                ConditionExpression="revision = :expected",
-                ExpressionAttributeValues={":expected": number(expected)},
-            )
-        transaction = [{"Put": head}]
-        if previous and previous.run_id != ledger.run_id:
+    def put(
+        self,
+        expected: DynamoRevision | None,
+        ledger: Ledger,
+        previous: Ledger | None = None,
+    ):
+        transaction = []
+        if previous is None or previous.run_id != ledger.run_id:
+            head = {
+                "TableName": self.tables["Shelters"],
+                "Item": {
+                    **head_key(self.tenant),
+                    "revision": number(0 if expected is None else expected.head + 1),
+                    "data": value(
+                        ledger.model_dump_json(include={"run_id", "dataset"})
+                    ),
+                },
+                "ConditionExpression": "attribute_not_exists(pk)",
+            }
+            if expected is not None:
+                head.update(
+                    ConditionExpression="revision = :expected",
+                    ExpressionAttributeValues={":expected": number(expected.head)},
+                )
+            if previous is not None:
+                old_part = f"{self.tenant}#{previous.run_id}"
+                for key in previous.shelters:
+                    transaction.append(
+                        {
+                            "Update": {
+                                "TableName": self.tables["Shelters"],
+                                "Key": {"pk": value(old_part), "sk": value(key)},
+                                "UpdateExpression": "SET retired = :retired",
+                                "ExpressionAttributeValues": {
+                                    ":retired": {"BOOL": True}
+                                },
+                            }
+                        }
+                    )
+            transaction.append({"Put": head})
             previous = None
         old, new = self.project(previous), self.project(ledger)
+        events = {
+            f"{event.at.isoformat()}#{event.id}": (ordinal, event)
+            for ordinal, event in enumerate(ledger.audit)
+            if f"{event.at.isoformat()}#{event.id}" not in old["AuditEvents"]
+        }
+        touched = {event.shelter_id for _, event in events.values()}
+        touched.update(
+            row.reservation.shelter_id
+            for key, row in ledger.reservations.items()
+            if previous is None or row != previous.reservations.get(key)
+        )
+        touched.update(
+            key
+            for key, row in new["Shelters"].items()
+            if row != old["Shelters"].get(key)
+        )
+        if previous is not None and not touched:
+            raise ValueError("DynamoDB mutations require a shelter revision")
+        revisions = {
+            key: expected.shelters.get(key) if expected and previous else None
+            for key in touched
+        }
         part = f"{self.tenant}#{ledger.run_id}"
         for table in TABLES:
             for key, row in new[table].items():
                 prior = old[table].get(key)
-                if prior == row:
+                if prior == row and not (table == "Shelters" and key in touched):
                     continue
                 item = {"pk": value(part), "sk": value(key), **row}
                 put = {"TableName": self.tables[table], "Item": item}
                 if table == "AuditEvents":
-                    item["sequence"] = number(0 if expected is None else expected + 1)
+                    ordinal, event = events[key]
+                    item["ordinal"] = number(ordinal)
+                    item["sequence"] = number(
+                        (expected.head if expected else 0)
+                        + (revisions[event.shelter_id] or 0)
+                        + 1
+                    )
+                if table == "Shelters":
+                    revision = revisions[key]
+                    item["revision"] = number(1 if revision is None else revision + 1)
                 if table == "CodeLookups":
                     reservation = ledger.reservations[
                         row["reservation"]["S"]
@@ -241,10 +324,18 @@ class DynamoStorage:
                 if prior is None:
                     put["ConditionExpression"] = "attribute_not_exists(pk)"
                 elif table == "Shelters":
-                    put.update(
-                        ConditionExpression="#version = :version",
-                        ExpressionAttributeNames={"#version": "version"},
-                        ExpressionAttributeValues={":version": prior["version"]},
+                    put["ExpressionAttributeNames"] = {"#revision": "revision"}
+                    if revision is None:
+                        condition = (
+                            "attribute_exists(pk) AND attribute_not_exists(#revision)"
+                        )
+                    else:
+                        condition = "#revision = :revision"
+                        put["ExpressionAttributeValues"] = {
+                            ":revision": number(revision)
+                        }
+                    put["ConditionExpression"] = (
+                        f"{condition} AND attribute_not_exists(retired)"
                     )
                 transaction.append({"Put": put})
             for key in old[table].keys() - new[table].keys():

@@ -35,26 +35,25 @@ The CDK stack (`infra/app.ts`) deploys the full serverless AWS path in `ap-south
 
 | Table | Authoritative item | Purpose |
 | --- | --- | --- |
-| Shelters | Tenant head; tenant-run and shelter ID | Consistent tenant revision, available/held/occupied counts, intake and verification |
+| Shelters | Tenant head; tenant-run and shelter ID | Active run pointer; per-shelter storage revision, capacity, intake, verification and rate limits |
 | Reservations | Tenant-run and reservation ID; separate active-rescue key | Lifecycle, ownership and duplicate active-placement guard |
 | IdempotencyKeys | Tenant-run, actor, operation and client-generated key | Keyed canonical request hash and redacted outcome (TTL cleanup) |
 | AuditEvents | Tenant-run, timestamp and event ID | Append-only redacted business events feeding DynamoDB Streams |
 | CodeLookups | Tenant-run and shelter-scoped keyed digest | Atomic code registration, expiry and single redemption (TTL cleanup) |
 
-Reservations also maintain a `ByShelterTime` GSI (`KEYS_ONLY`) for shelter queue discovery. On every write, the adapter reads authoritative partitions consistently, verifies the tenant head revision, and conditionally updates the head and changed items in a single `TransactWriteItems` call. Competing writers re-read and retry transient conflicts. Expired holds are reconciled on read and by the 1-minute EventBridge `Expiry` Lambda so stale leases never consume beds.
+Reservations also maintain a `ByShelterTime` GSI (`KEYS_ONLY`) for shelter queue discovery. The adapter brackets strongly consistent partition reads with checks of the active run and shelter revisions so a transaction crossing those reads forces a retry. Expired holds are reconciled on read and by the 1-minute EventBridge `Expiry` Lambda. Each sweep transaction includes the revisions of every shelter it changes.
 
 ## Event-driven operational alerts and telemetry
 
 - **API Telemetry (`Gate3/Handoff`)**: Every Lambda request emits CloudWatch Embedded Metric Format (EMF) `RequestLatency` and `ServerErrors` metrics.
 - **Stream Processing (`Gate3/Operations` + Amazon SNS)**: `AuditDelivery` consumes `AuditEvents` DynamoDB Streams, emits EMF business counters (`AuditRecordsProcessed`, `HandoffsCompleted`, `HoldsExpired`, `CapacityDiscrepancies`, `AlertsPublished`), and publishes redacted zero-PII operational alerts to the `ShelterAlerts` Amazon SNS topic whenever a hold expires, a capacity discrepancy is flagged, or a shelter pauses intake.
 
-## Scaling beyond single-cluster pilots (per-shelter locking)
+## Shelter-level write concurrency
 
-For this 4-day winter cluster pilot (4–10 nearby shelters around AIIMS Gate 3), locking mutations on a tenant-level `HEAD` revision keeps cross-shelter invariants and consistent snapshot reads simple to verify—at the cost of serializing concurrent writes across shelters (~1.3s p50 under 20-way contention on local DynamoDB).
+Each handoff transaction compares and increments the storage revision of each affected shelter. This revision also advances for confirmation and failed-code counters, while the public inventory version advances with inventory changes. New reservation, active-rescue, idempotency, code lookup and audit keys are conditional inserts in the same transaction. The active-rescue and retry keys retain tenant-run scope, so requests for the same group or retry key still contend across shelters.
 
-To scale to city-wide Delhi operations (200+ DUSIB shelters):
-1. Replace the tenant-wide `HEAD` condition with **per-shelter optimistic locking** (`#version = :expected` on the target `Shelters` item) inside `TransactWriteItems`, alongside `attribute_not_exists(pk)` on `Reservations` (`active#<rescue_id>`), `IdempotencyKeys`, and `CodeLookups`.
-2. Switch `inventory()` and `recommend()` to eventually consistent per-cluster queries backed by a GSI on `cluster_id`, reserving `ConsistentRead=True` strictly for the target shelter during `hold` and `check_in`.
-3. Partition `Expiry` sweeps by shelter shard rather than scanning tenant heads.
+The local demo reset atomically advances `HEAD` and retires the old run's shelter items. Regular writes touch only their affected shelter items and workflow records. Existing shelter rows without a storage revision acquire one on first write, and older discrepancy and failed-code state is read from `HEAD` until that shelter has been updated. An upgrade of an existing tenant requires stopping writers that still use the old tenant revision.
+
+The adapter still queries the small pilot's entire run partition. At city scale, scoped queue reads and sharded expiry would reduce read work. [Local transaction measurements](../benchmarks/TRANSACTIONS.md)
 
 Operational data requires its own tenant and an explicit dataset label. The provisioner creates only synthetic tenants. The dated DUSIB historical table lives in `frontend/lib/historical.json` and never enters the live ledger.

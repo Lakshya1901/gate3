@@ -1,6 +1,7 @@
 import os
 import sqlite3
 from contextlib import closing
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal, Protocol
@@ -54,13 +55,22 @@ def seed(now: datetime) -> Ledger:
     return Ledger(run_id=uuid4().hex, shelters=shelters)
 
 
+@dataclass(frozen=True)
+class DynamoRevision:
+    head: int
+    shelters: dict[str, int | None]
+
+
+Revision = int | DynamoRevision
+
+
 class Storage(Protocol):
     label: Literal["DynamoDB Local", "SQLite", "DynamoDB"]
 
-    def read(self) -> tuple[int, Ledger] | None: ...
+    def read(self) -> tuple[Revision, Ledger] | None: ...
 
     def put(
-        self, expected: int | None, ledger: Ledger, previous: Ledger | None = None
+        self, expected: Revision | None, ledger: Ledger, previous: Ledger | None = None
     ) -> bool: ...
 
 
