@@ -1,15 +1,18 @@
 # AWS deployment
 
-Use the Gate3 CDK stack in `ap-south-1`. Live AWS checks require an AWS
-identity with deployment permission and a dedicated synthetic tenant.
+The Gate3 CDK stack defaults to `ap-south-1`. For an account created through
+AWS Settings, use the Region AWS assigned to the project. Live AWS checks
+require an AWS identity with deployment permission and a dedicated synthetic tenant.
 Amplify Hosting serves the static browser build and needs no Git provider
 connection.
 
 ## Preflight
 
 ```sh
-aws sts get-caller-identity --region ap-south-1
-aws cloudformation list-stacks --region ap-south-1 --max-items 5
+export GATE3_AWS_REGION=ap-south-1 # Set this to the project's assigned Region if different.
+export AWS_DEFAULT_REGION="$GATE3_AWS_REGION"
+aws sts get-caller-identity --region "$GATE3_AWS_REGION"
+aws cloudformation list-stacks --region "$GATE3_AWS_REGION" --max-items 5
 npm --prefix infra ci
 npm --prefix infra run typecheck
 npm --prefix infra run synth
@@ -40,9 +43,8 @@ Run these commands from the repository root. Use the verified account ID and
 a unique Cognito prefix.
 
 ```sh
-export AWS_DEFAULT_REGION=ap-south-1
 mkdir -p .state
-(cd infra && npx cdk bootstrap aws://ACCOUNT_ID/ap-south-1)
+(cd infra && npx cdk bootstrap "aws://ACCOUNT_ID/$GATE3_AWS_REGION")
 (cd infra && npx cdk deploy Gate3 \
   --parameters CognitoDomainPrefix=YOUR_UNIQUE_PREFIX \
   --outputs-file ../.state/aws-outputs.json)

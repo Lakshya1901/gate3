@@ -15,12 +15,13 @@ import {
   aws_lambda_event_sources as sources,
   aws_logs as logs,
   aws_secretsmanager as secrets,
+  aws_sns as sns,
 } from 'aws-cdk-lib'
 
 const app = new App()
 const stack = new Stack(app, 'Gate3', { env: {
   account: process.env.CDK_DEFAULT_ACCOUNT,
-  region: 'ap-south-1',
+  region: process.env.GATE3_AWS_REGION || 'ap-south-1',
 } })
 const web = new amplify.CfnApp(stack, 'Web', { name: 'gate3-web', platform: 'WEB' })
 const webBranch = new amplify.CfnBranch(stack, 'WebBranch', {
@@ -113,10 +114,16 @@ function worker(id: string, handler: string, environment?: Record<string, string
     logGroup: new logs.LogGroup(stack, `${id}Logs`, { retention: logs.RetentionDays.ONE_WEEK }),
   })
 }
+const alertsTopic = new sns.Topic(stack, 'ShelterAlerts', {
+  displayName: 'Gate 3 Winter Shelter Alerts',
+})
 const ledgerEnv = { ...env, GATE3_SECRET_ARN: secret.secretArn }
 const apiFn = worker('Handoff', 'gate3.aws.handler', { ...ledgerEnv, GATE3_ISSUER: issuer, GATE3_CLIENT_ID: client.userPoolClientId })
 const expiry = worker('Expiry', 'gate3.aws.sweep', ledgerEnv)
-const stream = worker('AuditDelivery', 'gate3.aws.audit_stream')
+const stream = worker('AuditDelivery', 'gate3.aws.audit_stream', {
+  GATE3_ALERTS_TOPIC_ARN: alertsTopic.topicArn,
+})
+alertsTopic.grantPublish(stream)
 
 for (const fn of [apiFn, expiry]) {
   fn.addToRolePolicy(new iam.PolicyStatement({
@@ -170,4 +177,5 @@ new CfnOutput(stack, 'AmplifyAppId', { value: web.attrAppId })
 new CfnOutput(stack, 'AmplifyBranch', { value: webBranch.branchName })
 new CfnOutput(stack, 'WebOrigin', { value: webOrigin })
 new CfnOutput(stack, 'GatewayLogs', { value: apiLogs.logGroupName })
+new CfnOutput(stack, 'AlertsTopicArn', { value: alertsTopic.topicArn })
 for (const name of keys) new CfnOutput(stack, `Table${name}`, { value: tables[name].tableName })

@@ -11,8 +11,9 @@ flowchart LR
     F[FastAPI via Mangum on Lambda]
     D[(DynamoDB tenant ledger)]
     E[EventBridge expiry sweep]
-    M[CloudWatch metrics]
-    A[DynamoDB audit stream]
+    M[CloudWatch EMF metrics]
+    A[DynamoDB audit stream Lambda]
+    S[Amazon SNS alerts]
 
     V --> W
     C --> W
@@ -25,12 +26,10 @@ flowchart LR
     F --> M
     D --> A
     A --> M
+    A --> S
 ```
 
-The CloudFormation template describes the AWS path. The verified local path
-runs the same FastAPI workflow and DynamoDB transactions, with Docker Compose
-serving DynamoDB Local and synthetic sessions replacing Cognito. SQLite uses
-one compare-and-swap record as the development fallback.
+The CDK stack (`infra/app.ts`) deploys the full serverless AWS path in `ap-south-1` (or an account-assigned Region via `GATE3_AWS_REGION`). The verified local path runs the exact same FastAPI workflow and Boto3 `TransactWriteItems` ledger against DynamoDB Local in Docker Compose, with scoped local sessions replacing Cognito. SQLite provides a single compare-and-swap fallback for offline development.
 
 ## Access patterns
 
@@ -38,23 +37,24 @@ one compare-and-swap record as the development fallback.
 | --- | --- | --- |
 | Shelters | Tenant head; tenant-run and shelter ID | Consistent tenant revision, available/held/occupied counts, intake and verification |
 | Reservations | Tenant-run and reservation ID; separate active-rescue key | Lifecycle, ownership and duplicate active-placement guard |
-| IdempotencyKeys | Tenant-run, actor, operation and client-generated key | Keyed canonical request hash and redacted outcome |
-| AuditEvents | Tenant-run, timestamp and event ID | Append-only redacted business events and durable delivery stream |
-| CodeLookups | Tenant-run and shelter-scoped keyed digest | Atomic code registration, expiry and single redemption through reservation state |
+| IdempotencyKeys | Tenant-run, actor, operation and client-generated key | Keyed canonical request hash and redacted outcome (TTL cleanup) |
+| AuditEvents | Tenant-run, timestamp and event ID | Append-only redacted business events feeding DynamoDB Streams |
+| CodeLookups | Tenant-run and shelter-scoped keyed digest | Atomic code registration, expiry and single redemption (TTL cleanup) |
 
-Reservations also have a by-shelter-and-time index for discovery. The adapter
-reads authoritative partitions consistently and rechecks the tenant head, then
-conditionally updates the head and affected records in one transaction.
-Competing writers reread and retry transient conflicts. Capacity decisions use
-the authoritative counts plus the same eligibility filter as recommendations.
-An expired reservation never consumes places after reconciliation. TTL cleans
-up retry and lookup records later.
+Reservations also maintain a `ByShelterTime` GSI (`KEYS_ONLY`) for shelter queue discovery. On every write, the adapter reads authoritative partitions consistently, verifies the tenant head revision, and conditionally updates the head and changed items in a single `TransactWriteItems` call. Competing writers re-read and retry transient conflicts. Expired holds are reconciled on read and by the 1-minute EventBridge `Expiry` Lambda so stale leases never consume beds.
 
-The current transaction adapter reads the bounded tenant-run partitions. This
-keeps the demo’s consistency model simple and is why local concurrency timings
-can exceed one second. Partition growth and query volume need evaluation before
-any larger rollout.
+## Event-driven operational alerts and telemetry
 
-Operational data requires its own tenant and an explicit dataset label. The
-provisioner makes only synthetic tenants. The historical table lives in the
-frontend facts file and never enters the ledger.
+- **API Telemetry (`Gate3/Handoff`)**: Every Lambda request emits CloudWatch Embedded Metric Format (EMF) `RequestLatency` and `ServerErrors` metrics.
+- **Stream Processing (`Gate3/Operations` + Amazon SNS)**: `AuditDelivery` consumes `AuditEvents` DynamoDB Streams, emits EMF business counters (`AuditRecordsProcessed`, `HandoffsCompleted`, `HoldsExpired`, `CapacityDiscrepancies`, `AlertsPublished`), and publishes redacted zero-PII operational alerts to the `ShelterAlerts` Amazon SNS topic whenever a hold expires, a capacity discrepancy is flagged, or a shelter pauses intake.
+
+## Scaling beyond single-cluster pilots (per-shelter locking)
+
+For this 4-day winter cluster pilot (4–10 nearby shelters around AIIMS Gate 3), locking mutations on a tenant-level `HEAD` revision keeps cross-shelter invariants and consistent snapshot reads simple to verify—at the cost of serializing concurrent writes across shelters (~1.3s p50 under 20-way contention on local DynamoDB).
+
+To scale to city-wide Delhi operations (200+ DUSIB shelters):
+1. Replace the tenant-wide `HEAD` condition with **per-shelter optimistic locking** (`#version = :expected` on the target `Shelters` item) inside `TransactWriteItems`, alongside `attribute_not_exists(pk)` on `Reservations` (`active#<rescue_id>`), `IdempotencyKeys`, and `CodeLookups`.
+2. Switch `inventory()` and `recommend()` to eventually consistent per-cluster queries backed by a GSI on `cluster_id`, reserving `ConsistentRead=True` strictly for the target shelter during `hold` and `check_in`.
+3. Partition `Expiry` sweeps by shelter shard rather than scanning tenant heads.
+
+Operational data requires its own tenant and an explicit dataset label. The provisioner creates only synthetic tenants. The dated DUSIB historical table lives in `frontend/lib/historical.json` and never enters the live ledger.
