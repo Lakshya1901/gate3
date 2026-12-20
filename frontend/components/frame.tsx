@@ -1,11 +1,78 @@
 'use client'
 
-import { ArrowUpRight, Building2, CircleHelp, HeartHandshake, Map, Play, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Building2, Check, ChevronDown, CircleHelp, HeartHandshake, Map, Play, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cloud } from '@/lib/cloud-auth'
 import evidence from '@/lib/historical.json'
 import { CloudAccount } from './cloud-account'
+
+const liveUrl = process.env.NEXT_PUBLIC_GATE3_AWS_URL ?? ''
+
+function EnvironmentSwitcher({ environment }: { environment: string }) {
+  const [open, setOpen] = useState(false)
+  const [customUrl, setCustomUrl] = useState(liveUrl)
+  const [urlError, setUrlError] = useState('')
+  const root = useRef<HTMLDivElement>(null)
+  const isLocal = environment === 'Local'
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    const onClick = (event: MouseEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onClick)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onClick)
+    }
+  }, [open])
+
+  function openLive(event: React.FormEvent) {
+    event.preventDefault()
+    const target = customUrl.trim()
+    try {
+      const parsed = new URL(target)
+      if (parsed.protocol !== 'https:') throw new Error('HTTPS required')
+      setUrlError('')
+      window.location.assign(parsed.href)
+    } catch {
+      setUrlError('Enter a valid https:// Amplify deployment URL.')
+    }
+  }
+
+  return <div className="environment-wrap" ref={root}>
+    <button type="button" className="environment" aria-expanded={open} aria-haspopup="dialog" aria-controls="mode-menu" onClick={() => setOpen(value => !value)}>
+      <span className="environment-dot" />
+      <span>{isLocal ? 'Local demo' : 'AWS live'}</span>
+      <ChevronDown size={13} aria-hidden />
+    </button>
+    {cloud && <CloudAccount />}
+    {open && <div id="mode-menu" className="mode-menu" role="dialog" aria-label="Switch environment mode">
+      <div className={`mode-option${isLocal ? ' mode-option-active' : ''}`}>
+        <div><strong>Local demo</strong><small>Boto3 · DynamoDB Local (synthetic data)</small></div>
+        {isLocal && <Check size={15} aria-hidden />}
+      </div>
+      <div className={`mode-option${!isLocal ? ' mode-option-active' : ''}`}>
+        <div><strong>Live AWS mode</strong><small>{!isLocal ? 'Connected via Cognito & DynamoDB' : liveUrl ? 'Amplify · Cognito · DynamoDB' : 'Not deployed yet — account activation pending'}</small></div>
+        {!isLocal && <Check size={15} aria-hidden />}
+      </div>
+      {isLocal && (liveUrl
+        ? <a className="primary mode-action" href={liveUrl}>Switch to live mode <ArrowUpRight size={15} aria-hidden /></a>
+        : <form className="mode-form" onSubmit={openLive}>
+          <label htmlFor="live-aws-url">Deployed AWS URL</label>
+          <input id="live-aws-url" type="url" placeholder="https://demo.<app>.amplifyapp.com" value={customUrl} onChange={event => { setCustomUrl(event.target.value); setUrlError('') }} />
+          {urlError && <small className="danger-text" role="alert">{urlError}</small>}
+          <button type="submit" className="primary mode-action" disabled={!customUrl.trim()}>Switch to live mode <ArrowUpRight size={15} aria-hidden /></button>
+          <Link href="/replay" className="mode-link" onClick={() => setOpen(false)}>Run local DynamoDB race test instead →</Link>
+        </form>)}
+    </div>}
+  </div>
+}
 
 export function Gate3Logo({ size = 22 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
@@ -35,7 +102,7 @@ export function Frame({
           <Link href="/operations" aria-current={role === 'operations' ? 'page' : undefined}><Map size={17} aria-hidden /> Operations</Link>
           <Link href="/replay" aria-current={role === 'replay' ? 'page' : undefined}><Play size={17} aria-hidden /> Replay</Link>
         </nav>
-        <div className="environment"><span className="environment-dot" />{environment === "Local" ? "Local demo" : "AWS"}{cloud && <CloudAccount />}</div>
+        <EnvironmentSwitcher environment={environment} />
       </div>
     </header>
     <main className="shell main-shell" id="main">{children}</main>
