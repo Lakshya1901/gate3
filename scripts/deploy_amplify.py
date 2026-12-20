@@ -13,6 +13,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 PAGES = (
     "index.html",
+    "demo.html",
     "volunteer.html",
     "shelter.html",
     "replay.html",

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowUpRight, Building2, HeartHandshake, Map, Play } from 'lucide-react'
+import { ArrowUpRight, Building2, Check, HeartHandshake, KeyRound, Map, Play } from 'lucide-react'
 import Link from 'next/link'
 import { cloud } from '@/lib/cloud-auth'
 import { Frame } from './frame'
@@ -15,10 +15,10 @@ export default function DemoStage() {
     </div>
 
     <ol className="demo-steps" aria-label="Walkthrough steps">
-      <li><strong>1. Request</strong><span>Pick a group on the phone (try toggling हिंदी) and request Lotus Night Shelter.</span></li>
-      <li><strong>2. Confirm</strong><span>Approve the incoming hold on the caretaker desk to issue the 6-character code.</span></li>
-      <li><strong>3. Check in</strong><span>Enter that code on the caretaker desk and watch both sides update together.</span></li>
-      <li><strong>4. Verify</strong><span>Open Operations or Replay to see cluster stock and CP-SAT joint allocation.</span></li>
+      <li><HeartHandshake size={18} aria-hidden /><div><strong>Request a hold</strong><span>Find shelter for the default group of three.</span></div></li>
+      <li><Building2 size={18} aria-hidden /><div><strong>Confirm at the desk</strong><span>Approve the request to reveal the code.</span></div></li>
+      <li><KeyRound size={18} aria-hidden /><div><strong>Share the code</strong><span>Give the code to the caretaker.</span></div></li>
+      <li><Check size={18} aria-hidden /><div><strong>Check in together</strong><span>See the group arrive.</span></div></li>
     </ol>
 
     <div className="demo-stage-grid">
@@ -27,7 +27,7 @@ export default function DemoStage() {
           <span><HeartHandshake size={16} aria-hidden /> {cloud ? 'Volunteer' : 'Volunteer · 390px phone'}</span>
           <Link href="/volunteer" target="_blank" rel="noopener noreferrer">Open volunteer view <ArrowUpRight size={14} aria-hidden /></Link>
         </header>
-        {!cloud && <iframe title="Volunteer phone demo" src="/volunteer" className="demo-frame demo-frame-phone" />}
+        {!cloud && <iframe title="Volunteer phone demo" src="/volunteer?embed=1" className="demo-frame demo-frame-phone" />}
       </section>
 
       <section className="demo-pane demo-desk-pane" aria-label="Caretaker desk view">
@@ -35,7 +35,7 @@ export default function DemoStage() {
           <span><Building2 size={16} aria-hidden /> Caretaker · Lotus Night Shelter</span>
           <Link href="/shelter?site=lotus" target="_blank" rel="noopener noreferrer">Open caretaker view <ArrowUpRight size={14} aria-hidden /></Link>
         </header>
-        {!cloud && <iframe title="Caretaker shelter demo" src="/shelter?site=lotus" className="demo-frame demo-frame-desk" />}
+        {!cloud && <iframe title="Caretaker shelter demo" src="/shelter?site=lotus&embed=1" className="demo-frame demo-frame-desk" />}
       </section>
     </div>
 

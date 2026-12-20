@@ -1,19 +1,26 @@
+'use client'
+
 import { ArrowUpRight, Building2, CircleHelp, HeartHandshake, Map, Play, ShieldCheck } from 'lucide-react'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { cloud } from '@/lib/cloud-auth'
 import evidence from '@/lib/historical.json'
 import { CloudAccount } from './cloud-account'
 
 export function Gate3Logo({ size = 22 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden>
-    <path fill="currentColor" fillRule="evenodd" d="M4 26 32 6l28 20v32H4V26Zm16-1v7h15l-7 6v5h9v4l-2 2H20v6h18l6-6V37h-7l7-6v-6H20Z" />
+    <path fill="currentColor" d="M5 8h54v9H5zM7 17h10v39H7zM27 17h10v39H27zM47 17h10v39H47z" />
   </svg>
 }
 
 export function Frame({
   role, adapter, dataset = 'Simulation', environment = cloud ? 'AWS' : 'Local', children,
 }: { role: 'home' | 'volunteer' | 'caretaker' | 'operations' | 'replay'; adapter?: string; dataset?: string; environment?: string; children: ReactNode }) {
+  useEffect(() => {
+    const embedded = new URLSearchParams(window.location.search).get('embed') === '1'
+    document.documentElement.classList.toggle('embedded', embedded)
+    return () => document.documentElement.classList.remove('embedded')
+  }, [])
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header">
@@ -34,7 +41,6 @@ export function Frame({
     <main className="shell main-shell" id="main">{children}</main>
     <footer className="shell footer">
       <span><ShieldCheck size={15} aria-hidden /> {dataset} · {environment}{adapter ? ` · ${adapter}` : ''}</span>
-      {dataset === 'Simulation' && <span>Operator-verified inventory unavailable</span>}
     </footer>
   </>
 }

@@ -2,7 +2,7 @@
 
 import {
   BedDouble, Building2, Check, ChevronDown, ClipboardCheck, Clock3, DoorOpen, KeyRound,
-  Pause, Play, RefreshCw, ShieldCheck, UsersRound, X,
+  Pause, Play, RefreshCw, ShieldCheck, X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -225,10 +225,9 @@ export default function Caretaker() {
       setRevision(value => value + 1)
     }}>{inventory ? 'Updates paused. The counts and queue are from the last refresh.' : connectionIssue}</ConnectionNotice> : <Notice alert>{connectionIssue}</Notice>)}
 
-    <div className="workspace-grid caretaker-grid">
+    <div className={`workspace-grid caretaker-grid${pending.length ? " has-pending" : ""}`}>
       <section className="panel checkin-panel" aria-labelledby="check-in-title">
         <div className="panel-heading">
-          <div className="heading-icon green-icon"><KeyRound size={20} aria-hidden /></div>
           <div><h2 id="check-in-title">Check in a group</h2><p>Enter the six-character code from the volunteer.</p></div>
         </div>
         <form className="check-in-form" onSubmit={checkIn}>
@@ -249,7 +248,6 @@ export default function Caretaker() {
       </section>
       <section className="panel" aria-labelledby="queue-title">
         <div className="panel-heading">
-          <div className="heading-icon"><UsersRound size={20} aria-hidden /></div>
           <div><h2 id="queue-title">Incoming groups</h2><p>{shelterNames[shelterId]}</p></div>
           <DatasetBadge dataset={inventory?.dataset} />
         </div>

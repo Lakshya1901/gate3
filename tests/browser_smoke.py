@@ -12,6 +12,94 @@ CHROMIUM = os.getenv("GATE3_CHROMIUM_PATH")
 CAPTURE = os.getenv("GATE3_SCREENSHOT_DIR")
 
 
+def verify_split_screen(stage):
+    stage.goto(f"{BASE_URL}/demo")
+    expect(stage.get_by_role("heading", name="Live two-role handoff")).to_be_visible()
+    phone = stage.frame_locator('iframe[title="Volunteer phone demo"]')
+    desk = stage.frame_locator('iframe[title="Caretaker shelter demo"]')
+    expect(phone.get_by_role("link", name="Gate 3 home")).to_have_count(0)
+    expect(desk.get_by_role("link", name="Gate 3 home")).to_have_count(0)
+
+    session = stage.request.post(
+        f"{BASE_URL}/api/demo/session",
+        data={"role": "caretaker", "shelter_id": "lotus"},
+    )
+    assert session.ok, f"Unable to start a scoped stock check ({session.status})"
+    headers = {"Authorization": f"Bearer {session.json()['token']}"}
+
+    def expect_stock(available, held, occupied):
+        expected = {"available": available, "held": held, "occupied": occupied}
+        for label, count in expected.items():
+            field = desk.locator(".stats").get_by_text(label.capitalize(), exact=True)
+            expect(field.locator("..").locator("b")).to_have_text(str(count))
+        inventory = stage.request.get(f"{BASE_URL}/api/shelters", headers=headers)
+        assert inventory.ok, f"Unable to read scoped stock ({inventory.status})"
+        shelves = inventory.json()["shelters"]
+        assert [site["id"] for site in shelves] == ["lotus"]
+        observed = {label: shelves[0][label] for label in expected}
+        assert observed == expected, (observed, expected)
+
+    expect_stock(6, 0, 6)
+    phone.get_by_role("button", name="हिंदी", exact=True).click()
+    expect(phone.locator(".volunteer-workspace")).to_have_attribute("lang", "hi")
+    phone.get_by_role("button", name="English", exact=True).click()
+    phone.get_by_role("button", name="Wheelchair access").click()
+    phone.get_by_role("button", name="Find shelters").click()
+    lotus = phone.get_by_role("article").filter(has_text="Lotus Night Shelter")
+    expect(lotus.get_by_role("heading", name="Lotus Night Shelter")).to_be_visible()
+    lotus.get_by_role("button", name="Request hold at Lotus Night Shelter").click()
+    expect(phone.get_by_text("Hold requested", exact=True)).to_be_visible()
+    expect(phone.get_by_text(re.compile("Wait for the caretaker to confirm"))).to_be_visible()
+    expect(phone.locator(".check-in-code strong")).to_have_count(0)
+    route = phone.get_by_role("link", name="Open walking route")
+    expect(route).to_have_count(0)
+    expect_stock(3, 3, 6)
+    if CAPTURE:
+        stage.screenshot(path=f"{CAPTURE}/split-screen-pending.png")
+
+    desk.get_by_role("button", name="Confirm hold").click()
+    expect(phone.get_by_text("Shelter confirmed", exact=True)).to_be_visible()
+    expect(route).to_be_visible()
+    code = phone.locator(".check-in-code strong").inner_text()
+    assert re.fullmatch(r"[A-HJ-NP-Z2-9]{6}", code), "Expected a six-character code"
+    expect_stock(3, 3, 6)
+    if CAPTURE:
+        stage.screenshot(
+            path=f"{CAPTURE}/split-screen-confirmed.png",
+            mask=[phone.locator(".check-in-code strong")],
+        )
+    desk.get_by_label("Check-in code").fill(code)
+    desk.get_by_role("button", name="Verify and check in").click()
+    expect(desk.get_by_text("3 checked in together.", exact=True)).to_be_visible()
+    expect(phone.get_by_text("Group checked in", exact=True)).to_be_visible()
+    expect(phone.locator(".check-in-code strong")).to_have_count(0)
+    expect_stock(3, 0, 9)
+    if CAPTURE:
+        stage.screenshot(path=f"{CAPTURE}/split-screen-checked-in.png")
+
+    operations = stage.context.new_page()
+    operations.goto(f"{BASE_URL}/operations")
+    operations.get_by_role("region", name="Map of synthetic shelter coordinates").get_by_role(
+        "button", name="Lotus Night Shelter", exact=False
+    ).click()
+    site_stock = operations.get_by_role("group", name="Shelter capacity")
+
+    def expect_operations_stock(available, occupied):
+        for label, count in (("Free", available), ("Held", 0), ("Occupied", occupied)):
+            field = site_stock.get_by_text(label, exact=True)
+            expect(field.locator("..").locator("b")).to_have_text(str(count))
+
+    expect_operations_stock(3, 9)
+    if CAPTURE:
+        operations.screenshot(path=f"{CAPTURE}/operations-checked-in.png")
+    desk.get_by_role("button", name=re.compile(r"^Check out G3-")).click()
+    expect(phone.get_by_text("Group checked out", exact=True)).to_be_visible()
+    expect_stock(6, 0, 6)
+    expect_operations_stock(6, 6)
+    operations.close()
+    print("Split-screen handoff passed in both /demo iframes. Lotus stock matched the API at all five stages.")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=CHROMIUM, headless=True)
@@ -52,31 +140,19 @@ def main():
             volunteer_context.new_page(),
             caretaker_context.new_page(),
         )
+        if CAPTURE:
+            Path(CAPTURE).mkdir(exist_ok=True, parents=True)
         stage = caretaker_context.new_page()
-        stage.goto(f"{BASE_URL}/demo")
-        expect(
-            stage.get_by_role("heading", name="Live two-role handoff")
-        ).to_be_visible()
-        expect(
-            stage.frame_locator('iframe[title="Volunteer phone demo"]').get_by_role(
-                "button", name="Find shelters"
-            )
-        ).to_be_visible()
-        expect(
-            stage.frame_locator('iframe[title="Caretaker shelter demo"]').get_by_label(
-                "Check-in code"
-            )
-        ).to_be_visible()
+        verify_split_screen(stage)
         stage.close()
 
         volunteer.goto(f"{BASE_URL}/")
         expect(
-            volunteer.get_by_role("heading", name="Find shelter for the whole group.")
+            volunteer.get_by_role("heading", name="Hold verified shelter for the whole group.")
         ).to_be_visible()
         if CAPTURE:
-            Path(CAPTURE).mkdir(exist_ok=True, parents=True)
             volunteer.screenshot(path=f"{CAPTURE}/home-phone.png", full_page=True)
-        volunteer.get_by_role("link", name="Volunteer view").click()
+        volunteer.get_by_role("link", name="Find shelter", exact=True).click()
         caretaker.goto(f"{BASE_URL}/shelter")
         expect(caretaker.get_by_text("No holds awaiting a decision.")).to_be_visible()
         caretaker.get_by_text("Manage inventory", exact=True).click()
@@ -98,9 +174,19 @@ def main():
 
         start = monotonic()
         volunteer.get_by_role("button", name="Find shelters").click()
-        expect(volunteer.get_by_role("heading", name="Shelter options")).to_be_focused()
+        expect(volunteer.get_by_role("heading", name="Shelter options", exact=True)).to_be_focused()
         lotus = volunteer.locator("article").filter(has_text="Lotus Night Shelter")
         expect(volunteer.get_by_label("Nearby landmark")).to_have_count(0)
+        volunteer.get_by_role("button", name="View map", exact=True).click()
+        match_map = volunteer.get_by_role("region", name="Shelter options on the map")
+        expect(match_map.locator("canvas")).to_be_visible()
+        expect(match_map.get_by_role("button", name=re.compile("Birch"))).to_have_count(0)
+        cedar_pin = match_map.get_by_role("button", name="Cedar Family Shelter, 5 free")
+        cedar_pin.click()
+        expect(cedar_pin).to_have_attribute("aria-pressed", "true")
+        expect(volunteer.get_by_role("heading", name="Cedar Family Shelter")).to_be_focused()
+        match_map.get_by_role("button", name="Lotus Night Shelter, 6 free").click()
+        expect(volunteer.get_by_role("heading", name="Lotus Night Shelter")).to_be_focused()
         expect(lotus.get_by_role("button", name="Request hold")).to_be_in_viewport()
         if CAPTURE:
             volunteer.screenshot(
@@ -192,6 +278,19 @@ def main():
         expect(caretaker.get_by_role("button", name="Confirm hold")).to_be_visible()
 
         phone_desk = volunteer_context.new_page()
+        phone_desk.goto(f"{BASE_URL}/shelter?site=cedar")
+        pending_confirm = phone_desk.get_by_role("button", name="Confirm hold")
+        expect(pending_confirm).to_be_visible()
+        phone_code = phone_desk.get_by_label("Check-in code")
+        assert pending_confirm.bounding_box()["y"] < phone_code.bounding_box()["y"]
+        with phone_desk.expect_response(
+            lambda response: response.url.endswith("/api/shelters/cedar/queue")
+            and response.ok
+        ):
+            phone_code.fill("XYZ")
+        expect(phone_code).to_be_focused()
+        expect(phone_code).to_have_value("XYZ")
+
         phone_desk.goto(f"{BASE_URL}/shelter")
         expect(phone_desk.get_by_label("Check-in code")).to_be_in_viewport()
         phone_desk.get_by_label("Check-in code").fill("XYZ987")
@@ -256,6 +355,10 @@ def main():
             "Verified free", exact=True
         )
         expect(verified_free.locator("..").locator("b")).to_have_text("9")
+        shelter_map.get_by_role("button", name="Cedar Family Shelter", exact=False).click()
+        expect(operations.get_by_role("heading", name="Cedar Family Shelter")).to_be_visible()
+        expect(operations.get_by_role("group", name="Shelter capacity")).to_contain_text("Occupied")
+        expect(shelter_list.get_by_role("button", name="Cedar Family Shelter", exact=False)).to_have_attribute("aria-pressed", "true")
         expect(
             shelter_list.get_by_role(
                 "button", name=re.compile(r"Birch Night Shelter.*Verification overdue")
@@ -264,6 +367,8 @@ def main():
         shelter_list.get_by_role(
             "button", name="Lotus Night Shelter", exact=False
         ).click()
+        expect(shelter_map.get_by_role("button", name="Lotus Night Shelter", exact=False)).to_have_attribute("aria-pressed", "true")
+        operations.get_by_role("button", name="Fit all shelters on map").click()
         expect(
             operations.get_by_role("link", name="Open caretaker desk")
         ).to_have_attribute("href", "/shelter?site=lotus")
@@ -304,7 +409,7 @@ def main():
         if CAPTURE:
             hindi.screenshot(path=f"{CAPTURE}/volunteer-hindi.png", full_page=True)
         hindi.get_by_role("button", name="English", exact=True).click()
-        expect(hindi.get_by_role("heading", name="Shelter options")).to_be_visible()
+        expect(hindi.get_by_role("heading", name="Shelter options", exact=True)).to_be_visible()
 
         expired = None
 

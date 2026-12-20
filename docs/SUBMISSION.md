@@ -2,52 +2,67 @@
 
 ## Short writeup
 
-**Gate 3 coordinates winter night-shelter handoffs near AIIMS Gate 3 in Delhi so outreach volunteers can hold verified space for a whole group—and caretakers can check them in with one 6-character code, with zero beneficiary account, phone, or ID required.**
+**Gate 3 helps winter outreach volunteers near AIIMS Gate 3 in Delhi find shelter for a whole group. A caretaker confirms the space before anyone sets out and checks the group in with one six-character code. The group needs no account, phone or ID.**
 
 ### The winter problem
-On 11 December 2026, Delhi’s DUSIB reported 60 nighttime occupants across three shelters with 60 listed places near AIIMS Gate 3. Shelter 600 reported **26 occupants for 20 places** while Shelters 601 and 550 reported **17/20** each. A volunteer needs a caretaker to confirm that a suitable shelter can take the whole group before anyone sets out. [DUSIB occupancy report](https://delhishelterboard.in/occupancy-report/index-dt.php) · [DUSIB directory](https://delhishelterboard.in/occupancy-report/index-ag2.php)
+On 11 December 2026, Delhi’s DUSIB reported 60 nighttime occupants across three shelters with 60 listed places near AIIMS Gate 3. Shelter 600 reported **26 occupants for 20 places** while Shelters 601 and 550 reported **17/20** each. The aggregate cannot establish whether one suitable shelter can take a particular group together. [DUSIB occupancy report](https://delhishelterboard.in/occupancy-report/index-dt.php) · [DUSIB directory](https://delhishelterboard.in/occupancy-report/index-ag2.php)
 
 ### How Gate 3 works
-- **Bilingual mobile volunteer flow (English & हिंदी)**: Enter a landmark, group size, profile, and access needs. Gate 3 filters and ranks shelters by eligibility, distance, capacity, and verification. If availability changes while a volunteer is choosing, they can refresh for a suitable alternative with the same group details.
-- **Single-code caretaker handoff**: Requesting a hold atomically moves places from `Available` → `Held`. After confirmation, the online volunteer can copy the six-character check-in code or open walking directions in English or Hindi. Redeeming the code moves the whole group to `Occupied`. Rejected, cancelled, or expired holds release beds automatically.
-- **Operations map & walkthrough**: `/operations` gives dispatchers a live MapLibre cluster view. `/demo` runs both roles side by side locally and links to separate role views for Cognito sign-in on AWS.
-- **Joint allocation replay and 1,000-night benchmark.** In the family scenario, nearest-first places **4 people** and the joint plan places **6**. With the same five-minute waves across 1,000 synthetic nights, CP-SAT placed **12,016** people, nearest-first placed **11,708**, and largest-first placed **11,858**. CP-SAT added about 8 metres of average straight-line distance per placed person compared with nearest-first. Largest-first kept 2,808 families together and CP-SAT kept 2,792 together. [Benchmark report](../benchmarks/REPORT.md)
+- **Bilingual mobile search in English and हिंदी.** Enter a landmark, group size, profile and access needs. Compare ranked shelters in a list or select a pin on the map of eligible shelters. Refresh the results with the same group details if availability changes.
+- **One check-in code for the whole group.** A request moves places from available to held in one transaction. Once the caretaker confirms, the online volunteer can copy the six-character code or open walking directions. The directions in this demonstration use synthetic locations. Redeeming the code moves the whole group to occupied. Rejection, cancellation and expiry release the held places.
+- **Shared inventory.** Select a shelter on `/operations` to see available, held and occupied places alongside active arrivals. `/demo` runs both roles side by side locally. The AWS export links to separate roles for Cognito sign-in.
+- **Joint allocation replay and 1,000-night benchmark.** The volunteer screen ranks shelters for one group at a time. In the separate wave simulation, the family scenario places **4 people** with nearest-first and **6** with CP-SAT. Using the same five-minute waves across 1,000 synthetic nights, CP-SAT placed **12,016** people, nearest-first placed **11,708**, and largest-first placed **11,858**. Against nearest-first, CP-SAT placed **308** more with **7.53 m** more average straight-line distance per placed person. Nearest-first placed more people on **36 nights**. Largest-first kept **2,808** families together and CP-SAT kept **2,792** together. [Benchmark report](../benchmarks/REPORT.md)
 
 ### Built on AWS
 - **Verified locally with AWS SDK for Python and DynamoDB Local.** Boto3 `TransactWriteItems` atomically updates the shelter inventory, reservation, retry key, code lookup, and audit trail. Against DynamoDB Local, 20 concurrent requests for three places yielded **3 holds and 17 conflicts**, and 10 identical requests yielded **1 hold and 9 safe replays**. [Transaction results](../benchmarks/TRANSACTIONS.md)
-- **Cloud deployment is pending.** The Mumbai project (`ap-south-1`) passed the identity check on 20 December 2026 and its Free Plan reported `NOT_STARTED`. CloudFormation and DynamoDB returned service subscription errors, and Amplify reported incomplete account signup. The CDK stack synthesizes Amplify, Cognito, API Gateway, Lambda, Secrets Manager, EventBridge, DynamoDB, CloudWatch and SNS. [Architecture](ARCHITECTURE.md) · [Deployment runbook](DEPLOYMENT.md)
+- **Cloud deployment is pending.** Service activation blocked provisioning during the Mumbai AWS preflight. The CDK stack synthesizes Amplify, Cognito, API Gateway, Lambda, Secrets Manager, EventBridge, DynamoDB, CloudWatch and SNS. [Architecture](ARCHITECTURE.md) · [Deployment runbook](DEPLOYMENT.md)
 
-*Scope note: The DUSIB snapshot is dated historical data; live shelter inventory and coordinates in this hackathon build are synthetic, with operator-verified field testing planned.*
+The DUSIB snapshot is historical. The handoff ledger, shelter coordinates and allocation benchmark use synthetic fixtures. [Operator field testing](FIELD-TEST.md) is planned.
 
 ### AI tools used
-OpenAI Codex (with the Impeccable design-critique skill) and Gemini assisted with implementation, tests, architecture review, UX refinement, and documentation. All shelter eligibility rules, ranking scores, CP-SAT allocation, and DynamoDB transactions execute deterministically in Python/TypeScript.
+OpenAI Codex (with the Impeccable design-critique skill) and Gemini assisted with implementation, tests, architecture review, UX refinement and documentation. The running application uses explicit eligibility rules, a scored ranker, OR-Tools CP-SAT and DynamoDB transactions.
+
+## AWS preflight
+
+20 December 2026 at 04:53 UTC in `ap-south-1`. STS confirmed the AWS project identity. The following service checks blocked provisioning.
+
+| Service check | Error | AWS response |
+| --- | --- | --- |
+| CloudFormation `ListStacks` | `OptInRequired` | The AWS Access Key Id needs a subscription for the service |
+| DynamoDB `ListTables` | `SubscriptionRequiredException` | The AWS Access Key Id needs a subscription for the service |
+| Amplify `ListApps` | `UnauthorizedException` | Please complete sign-up for your AWS Account and ensure a payment method has been added. |
+
+A subsequent session check also returned `NoCredentials` on the local `.state/aws-cli` profile, so no live AWS deploy was performed. CDK synthesis and DynamoDB Local are local checks only, not hosted AWS deployments.
 
 ## Links and reproduction
 
-- **Public repository**: [https://github.com/Lakshya1901/gate3](https://github.com/Lakshya1901/gate3)
-- **Local quickstart**: `./scripts/start-local --production` (starts DynamoDB Local, FastAPI, and Next.js; open `/demo` for the split-screen handoff)
-- **YouTube demo video (< 3 min)**: *Add public or unlisted YouTube URL after recording and verifying in a signed-out browser*
-- **Hosted AWS demo**: *Add the Amplify URL only after the hosted handoff passes. The organizer accepts a local build using an AWS open-source tool.* [Winter Hacks build brief](https://www.wemakedevs.org/blogs/announcing-winter-hacks#an-open-theme-with-one-aws-requirement)
+- [Public GitHub repository](https://github.com/Lakshya1901/gate3)
+- Run `./scripts/start-local --production`, then open the [split-screen handoff](http://localhost:3000/demo).
+- YouTube link pending. Add the public or unlisted link after checking playback in a signed-out browser.
+- Hosted AWS proof pending. The organizer accepts a local build using an AWS open-source tool. [Winter Hacks build brief](https://www.wemakedevs.org/blogs/announcing-winter-hacks#an-open-theme-with-one-aws-requirement)
 
 ## 165-second human-narrated video script
 
-Record in **production mode** (`./scripts/start-local --production` or live Amplify URL) with your own voice—no TTS.
+Use human narration and the production build. Start with fresh DynamoDB Local inventory. Open `/`, `/demo`, `/operations`, `/replay` and the public repository before the take. In `/operations`, select Lotus. In `/replay`, have a second tab ready with the lost-response retry result. Open the 10-request concurrency table in benchmarks/TRANSACTIONS.md alongside it. Let the code and the inventory receipt remain visible long enough to read. Check the family out after rehearsal and confirm the initial counts have returned.
 
-Allow five minutes to start the production app and open `/`, `/demo`, `/operations`, `/replay` and the repository. Rehearse the handoff with a synthetic family, then check them out to release the places. Reserve eight minutes for two takes and two minutes to check the audio and legibility of the map and check-in code.
+Allow fifteen minutes after the production app is ready for one dry run, two takes and a check of the audio and legibility. If the hosted handoff is verified, rehearse it with separate signed-in browser profiles for the volunteer, caretaker and dispatcher. Use the AWS proof narration below for verified hosted footage and label any local evidence shown alongside it.
 
 | Time | Visual on screen | Spoken narration |
 | --- | --- | --- |
-| `0:00–0:20` | Home page (`/`) showing DUSIB bar chart (`26/20`, `17/20`, `17/20`). | *"It’s 11 PM in Delhi winter fog outside AIIMS Gate 3. On December 11, DUSIB reported one shelter crammed at 26 people for 20 beds while two shelters nearby sat at 17 of 20. Families get turned away or split up in the cold. Gate 3 fixes winter shelter handoffs with zero beneficiary ID, phone, or account needed."* |
-| `0:20–1:05` | Split-screen `/demo` (390px phone left, Caretaker desk right). Toggle **हिंदी** for 3s, toggle back to English. Request Lotus for a family of 3 + wheelchair → Caretaker confirms → 6-char code appears → Caretaker checks in → beds shift `Available → Held → Occupied`. Flash `/operations` map. | *"Here’s the live handoff. On the phone—available in English and Hindi—a volunteer searches for a family of three with a wheelchair. Gate 3 filters out stale, paused, or inaccessible sites and ranks Lotus first. One tap holds three beds atomically. On the right, the caretaker confirms, generating a six-character code. When the family arrives, one check-in moves all three beds from held to occupied, and the operations map updates immediately."* |
-| `1:05–1:40` | `/replay` on **Family packing**. Hit Play, pause at `4` vs `6` checked in. Briefly show `benchmarks/REPORT.md` table. | *"Why not just send everyone to the nearest shelter? Watch the replay: nearest-first fragments beds and leaves a pair stranded—only four placed. Gate 3’s CP-SAT joint allocator preserves pair space and places all six. Across 1,000 simulated nights, it placed 308 more people with zero rule violations and just 8 metres more walk—while honestly noting nearest-first still won 36 nights."* |
-| `1:40–2:25` | Run **20 requests, 3 places** and **Lost-response retry** in `/replay`. Keep the DynamoDB Local result visible and show the Boto3 `transact_write_items` call in `backend/gate3/dynamo.py`. | *"Gate 3 uses the AWS SDK for Python. Here it's connected to DynamoDB Local. Twenty requests compete for three places. Three get holds and seventeen get capacity conflicts. If a response is lost, the volunteer can retry and recover the same hold. The transaction updates the ledger and audit trail together."* |
-| `2:25–2:45` | Show the GitHub repo and the Gate 3 home page. | *"Shelter counts in the demo are synthetic. The December 11 DUSIB snapshot is historical. The CDK stack, tests, and benchmarks are on GitHub."* |
+| `0:00–0:15` | Show the dated DUSIB chart on `/` and point out `26/20, 17/20, 17/20`. | “Delhi’s December shelter report shows uneven occupancy near AIIMS Gate Three. Can a volunteer find one suitable shelter for all three members of a family tonight?” |
+| `0:15–1:25` | Open `/demo`. Toggle **हिंदी** and return to English. Select wheelchair access and **Find shelters**. Request Lotus for three. Show the waiting state, confirm on the desk and enter the six-character code. Keep the receipt visible, then show Lotus in `/operations` after refresh. The fresh fixture goes from `6/0/6` to `3/3/6` to `3/0/9` in available/held/occupied places. | “Here’s the handoff with a synthetic family. The volunteer can use it in Hindi or English. One person uses a wheelchair, so let’s search for three places with wheelchair access. Lotus has enough recently verified space. Requesting the hold sets aside three places. We wait for the caretaker to confirm before anyone sets out. Now the phone shows the code. The family shares it at the desk, and one check-in moves all three places from held to occupied. After refresh, Operations shows nine occupied places at Lotus. The family needed no account or ID.” |
+| `1:25–1:55` | In `/replay`, play **Family packing** and pause at **4 vs 6**. Put the benchmark table on screen (`12,016` vs `11,708`, `+308`, `+7.53 m`, `36` nearest-first wins) with the synthetic scope and trade-offs. | “Search ranks shelter options for one group. This separate replay optimizes five-minute waves. Nearest-first places four people here. CP-SAT places six. Across a thousand synthetic nights it placed 308 more, adding about seven and a half metres of straight-line distance per person placed. Nearest-first still placed more people on 36 nights.” |
+| `1:55–2:30` | Run **20 requests, 3 places** and show the **Lost-response retry** result. Show the 10-request row in the transaction report. Keep the DynamoDB Local adapter label visible and show `transact_write_items` in `backend/gate3/dynamo.py`. | “Here Boto3, the AWS SDK for Python, writes to DynamoDB Local. All twenty requests compete for three places. Three get holds and seventeen get capacity conflicts. Ten identical requests yield one hold and nine safe replays. The transaction keeps capacity, the reservation and its audit record consistent, even if a response is lost.” |
+| `2:30–2:45` | Show the public GitHub repository and its proof links. | “These shelters and coordinates are synthetic. The December eleventh occupancy report is historical. The repo has the one-command demo, tests, benchmarks and AWS deployment runbook.” |
+
+**AWS proof narration for verified hosted footage.** Show the HTTPS origin, successful check-in and redacted AWS evidence for the same run. “This handoff is running on Amplify with Cognito sign-in. API Gateway and Lambda send the hold and the check-in to DynamoDB. Here is the transaction result and the matching CloudWatch metrics.” Name scheduled expiry or SNS publication only if their evidence was verified. Keep local race and retry numbers labelled DynamoDB Local unless measured on AWS.
 
 ## Credits and licenses
 
-- AWS SDK for Python (Boto3/Botocore) and AWS CDK — Apache-2.0 (`amazon/dynamodb-local` for local verification).
-- Next.js, React, FastAPI, Pydantic, Mangum, PyJWT, `openapi-fetch` — MIT; Uvicorn — BSD-3-Clause; Google OR-Tools — Apache-2.0.
-- Manrope & Noto Sans Devanagari via Fontsource — SIL OFL 1.1; Lucide React — ISC; MapLibre GL JS — BSD-3-Clause; CARTO / © OpenStreetMap contributors — ODbL.
+- AWS SDK for Python (Boto3/Botocore) and AWS CDK (Apache-2.0). Local verification uses the `amazon/dynamodb-local` image.
+- Next.js, React, FastAPI, Pydantic, Mangum, PyJWT and `openapi-fetch` (MIT), Uvicorn (BSD-3-Clause) and Google OR-Tools (Apache-2.0).
+- Manrope and Noto Sans Devanagari via Fontsource (SIL OFL 1.1), Lucide React (ISC) and MapLibre GL JS (BSD-3-Clause).
+- The Positron basemap is served by [OpenFreeMap](https://openfreemap.org/quick_start/). Credit [OpenMapTiles](https://openmaptiles.org/docs/terminology/attribution/) (CC BY 4.0 schema) and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL data).
 - DUSIB nighttime occupancy report (11 Dec 2026) — historical reference only; simulated shelters and coordinates are synthetic.
 
 ## Pre-submission checklist (before Sunday Dec 20, 23:59 IST)
@@ -60,7 +75,7 @@ Allow five minutes to start the production app and open `/`, `/demo`, `/operatio
 
 ## Amazon fast-track interview prep
 
-- **Concurrency & Scaling**: Trace the per-shelter revision checks in `TransactWriteItems` and the tenant-run `active#<rescue_id>` guard. Explain why disjoint shelters can commit from the same snapshot and when a read or expiry sweep still spans several shelters.
-- **Event-Driven Reliability**: Explain how EventBridge 1-minute sweeps + lazy read-time expiry guarantee an expired lease never consumes capacity, and how DynamoDB Streams → `AuditDelivery` Lambda → Amazon SNS + CloudWatch EMF decouple alerting without storing PII.
-- **Security**: Explain Cognito PKCE + Pre-Token Generation Lambda (`gate3_tenant`, `gate3_shelter`) enforcing shelter-scoped caretaker authorization at both API Gateway JWT validation and FastAPI route guards.
-- **Optimization**: Explain shared eligibility between the online ranker and CP-SAT batch allocator, and walk through one of the 36 benchmark nights where greedy nearest-first beat wave batching.
+- Trace the per-shelter revision checks in `TransactWriteItems` and the tenant-run `active#<rescue_id>` guard. Explain why disjoint shelters can commit from the same snapshot and when reads or expiry sweeps still cross several shelters.
+- Explain the planned one-minute EventBridge sweep and expiry before reusing capacity. Trace operational events from DynamoDB Streams to the `AuditDelivery` Lambda, SNS and CloudWatch EMF.
+- Explain how Cognito PKCE, the Pre-Token Generation Lambda and API Gateway JWT validation identify the actor. Show how the FastAPI guards use `gate3_tenant` and `gate3_shelter` to enforce caretaker scope.
+- Explain shared eligibility between the online ranker and CP-SAT wave allocator. Walk through one of the 36 synthetic nights where nearest-first placed more people.

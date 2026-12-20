@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, BedDouble, HeartHandshake, KeyRound, Play } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, HeartHandshake, MapPin } from 'lucide-react'
 import Link from 'next/link'
 import { Frame } from '@/components/frame'
 import { cloud } from '@/lib/cloud-auth'
@@ -8,16 +8,14 @@ export default function Home() {
   return <Frame role="home">
     <section className="home-opening" aria-labelledby="home-title">
       <div className="home-copy">
-        <h1 id="home-title">Find shelter for the <em>whole group.</em></h1>
-        <p>On a winter night near AIIMS Gate 3 in Delhi, a volunteer can ask a suitable shelter to hold space. A caretaker confirms before the group sets out.</p>
+        <p className="home-location"><MapPin size={15} aria-hidden /> AIIMS Gate 3 · Delhi</p>
+        <h1 id="home-title">Hold verified shelter for the <em>whole group.</em></h1>
+        <p>Find verified places for a group on a winter night. A caretaker confirms the hold before anyone sets out.</p>
         <div className="home-actions">
           <Link href="/demo" className="primary"><HeartHandshake size={18} aria-hidden /> {cloud ? 'Launch handoff demo' : 'Launch split-screen demo'} <ArrowRight size={18} aria-hidden /></Link>
-          <Link href="/volunteer" className="secondary">Volunteer view</Link>
-          <Link href="/replay" className="secondary"><Play size={17} aria-hidden /> Watch the replay</Link>
+          <Link href="/volunteer" className="primary home-mobile-action">Find shelter <ArrowRight size={18} aria-hidden /></Link>
+          <Link href="/replay" className="secondary">Watch CP-SAT replay</Link>
         </div>
-        <p className="home-demo-help">{cloud
-          ? 'Try the handoff with separate Cognito sessions for the volunteer and caretaker.'
-          : 'Try the volunteer phone and caretaker desk side-by-side in one tab, or open each role separately.'}</p>
       </div>
       <figure className="occupancy-figure">
         <figcaption><span>Historical</span><h2>Night shelter occupancy</h2><p>11 December 2026 · AIIMS Gate 3, Delhi</p></figcaption>
@@ -32,26 +30,9 @@ export default function Home() {
             </div>
           </div>)}
         </div>
-        <p>Across these three shelters, 60 occupants were reported for 60 listed places. The report cannot establish current vacancies.</p>
+        <p>The aggregate of 60 occupants for 60 places cannot confirm whether any one shelter can take a specific group together.</p>
         <a className="source" href={evidence.source} target="_blank" rel="noreferrer">DUSIB occupancy report <ArrowUpRight size={14} aria-hidden /></a>
       </figure>
-    </section>
-    <section className="home-handoff" aria-label="How the handoff works">
-      <div><HeartHandshake size={21} aria-hidden /><strong>Volunteer requests</strong><p>Ask one suitable shelter to hold space for the group.</p></div>
-      <div><BedDouble size={21} aria-hidden /><strong>Caretaker confirms</strong><p>The shelter decides whether it can take the group.</p></div>
-      <div><KeyRound size={21} aria-hidden /><strong>Group checks in</strong><p>Use the same short code for everyone in the group.</p></div>
-    </section>
-    <section className="home-aws-strip" aria-label="AWS integration">
-      <span>{cloud ? 'AWS deployment' : 'Verified locally'}</span>
-      <ul>
-        <li>{cloud ? 'DynamoDB transactions' : 'Boto3 · DynamoDB Local'}</li>
-        {cloud ? <>
-          <li>Cognito role scopes</li>
-          <li>EventBridge lease sweep</li>
-          <li>SNS alerts &amp; CloudWatch metrics</li>
-        </> : <li>AWS CDK stack included</li>}
-        <li>OR-Tools CP-SAT Allocator</li>
-      </ul>
     </section>
   </Frame>
 }

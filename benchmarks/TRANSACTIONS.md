@@ -26,3 +26,22 @@ Both adapters passed the exact-deadline check-in versus sweep race with one
 expiry event, caretaker scope, duplicate checkout, stale verification and
 rejection with an alternative. Deployed latency and authorization remain to
 be measured after AWS provisioning.
+
+## 20 December 2026 release verification
+
+Run from the repository root with DynamoDB Local running on port 8010.
+
+```sh
+GATE3_TEST_DYNAMO_URL=http://127.0.0.1:8010 .venv/bin/pytest -q -s
+```
+
+The full suite passed all 34 tests with zero skips. This run used the FastAPI
+test client while other infrastructure checks were running on the same machine.
+Use the earlier table for the matched before/after comparison.
+
+| Adapter and test | Requests | p50 / p95 ms | Outcome | HTTP 5xx |
+| --- | ---: | ---: | --- | ---: |
+| SQLite, 20 requests for 3 places | 20 | 309.29 / 353.92 | 3 holds, 17 conflicts | 0 |
+| SQLite, 10 identical requests | 10 | 94.07 / 99.40 | 1 hold, 9 safe replays | 0 |
+| DynamoDB Local, 20 requests for 3 places | 20 | 7868.32 / 7992.66 | 3 holds, 17 conflicts | 0 |
+| DynamoDB Local, 10 identical requests | 10 | 1344.85 / 1453.64 | 1 hold, 9 safe replays | 0 |

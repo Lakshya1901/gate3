@@ -1,5 +1,8 @@
 .venv/
 .state/
+.DS_Store
+gate3.bundle
+*.token
 __pycache__/
 .pytest_cache/
 .ruff_cache/

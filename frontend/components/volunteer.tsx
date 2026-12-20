@@ -1,19 +1,20 @@
 'use client'
 
 import {
-  Accessibility, ArrowRight, ArrowUpRight, BedDouble, Check, ChevronDown, Clipboard,
-  Clock3, HeartHandshake, LocateFixed, MapPin, Minus, Pencil, Plus, Route, ShieldCheck, UsersRound,
+  Accessibility, ArrowRight, ArrowUpRight, Check, ChevronDown, Clipboard,
+  Clock3, HeartHandshake, LocateFixed, Map, MapPin, Minus, Pencil, Plus, Route, ShieldCheck, UsersRound,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   api, ApiError, forgetSession, getSession, headers, message, operationKey, result, verificationOverdue,
 } from '@/lib/api'
-import type { Criteria, Hold, Inventory, Result, Session, Transition } from '@/lib/api'
+import type { Criteria, Hold, Inventory, Result, Session, ShelterId, Transition } from '@/lib/api'
 import { cloud, signIn } from '@/lib/cloud-auth'
 import { devanagariFont, volunteerCopy } from '@/lib/volunteer-copy'
 import type { VolunteerLocale } from '@/lib/volunteer-copy'
 import { DatasetBadge, Frame, Notice } from './frame'
+import { ShelterMap } from './shelter-map'
 
 const initial: Criteria = { landmark: 'gate3', size: 3, stay_together: true, profile: 'family', access: [] }
 const activeKey = 'gate3-volunteer-active'
@@ -94,6 +95,9 @@ export default function Volunteer() {
   const [checkingConnection, setCheckingConnection] = useState(false)
   const optionsHeading = useRef<HTMLHeadingElement>(null)
   const landmarkField = useRef<HTMLSelectElement>(null)
+  const matchMapHeading = useRef<HTMLHeadingElement>(null)
+  const [showMap, setShowMap] = useState(true)
+  const [mapSelection, setMapSelection] = useState<ShelterId | null>(null)
   const copy = volunteerCopy[locale]
   const nextLocale = locale === 'en' ? 'hi' : 'en'
   const localeStyle = locale === 'hi' ? { fontFamily: devanagariFont } : undefined
@@ -244,6 +248,17 @@ export default function Volunteer() {
     return !current || current.version !== shelter.version || verificationOverdue(current.last_verified, latestStock.server_time)
   }) : false
   const lastReported = offline || resultsChanged
+  const hasMatchMap = Boolean(ranked?.options.length && !locked && !placement)
+  const showOptions = !showGroupForm || busy === 'search' || !!error || offline
+  const matchPins = hasMatchMap ? ranked?.options.map(({ shelter }) => ({
+    ...shelter, label: copy.free(shelter.available, lastReported),
+    marker: lastReported ? '?' : String(shelter.available), current: !lastReported,
+  })) ?? [] : []
+  const selectedMatch = matchPins.find(pin => pin.id === mapSelection) ?? matchPins[0]
+  const chooseMatch = useCallback((id: ShelterId) => {
+    setMapSelection(id)
+    document.getElementById(`match-${id}`)?.focus()
+  }, [])
   const group = pending?.body ?? placement?.reservation.requirements ?? criteria
   const draftSize = sizeDraft === undefined ? criteria.size : Number(sizeDraft)
   const validSize = Number.isInteger(draftSize) && draftSize >= 1 && draftSize <= 25
@@ -257,6 +272,7 @@ export default function Volunteer() {
 
   function clearHandoff() {
     setRanked(undefined)
+    setMapSelection(null)
     setPlacement(undefined)
     setActiveId(undefined)
     setConfirmCancel(false)
@@ -370,8 +386,8 @@ export default function Volunteer() {
   }
 
   return <Frame role="volunteer" adapter={inventory?.adapter} dataset={inventory?.dataset} environment={inventory?.environment}>
-    <div className="page-intro" lang={locale} style={localeStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+    <div className="page-intro volunteer-intro" lang={locale} style={localeStyle}>
+      <div className="volunteer-intro-line">
         <h1 style={locale === 'hi' ? { letterSpacing: 'normal', lineHeight: 1.28 } : undefined}>{copy.title}</h1>
         <button className="secondary" type="button" lang={nextLocale} onClick={changeLanguage}
           style={{ flexShrink: 0, fontFamily: nextLocale === 'hi' ? devanagariFont : undefined }}>
@@ -382,12 +398,11 @@ export default function Volunteer() {
       {cloud && !session && <button className="primary sign-in-action" onClick={() => void signIn("/volunteer").catch(err => setError({ raw: err.message }))}>{copy.signIn}</button>}
     </div>
 
-    <div className={`workspace-grid volunteer-workspace${showGroupForm ? '' : ' volunteer-matched'}`} lang={locale} style={localeStyle}>
+    <div className={`workspace-grid volunteer-workspace${showGroupForm ? '' : ' volunteer-matched'}${hasMatchMap ? ' volunteer-with-map' : ''}`} lang={locale} style={localeStyle}>
       <section className={showGroupForm ? 'panel' : 'group-summary'} aria-labelledby="needs-title">
         {showGroupForm ? <>
         <div className="panel-heading">
-          <div className="heading-icon"><UsersRound size={20} aria-hidden /></div>
-          <div><h2 id="needs-title">{copy.groupNeeds}</h2><p>{copy.groupIntro}</p></div>
+          <h2 id="needs-title">{copy.groupNeeds}</h2>
         </div>
         <form className="group-form" onSubmit={find}>
           <fieldset disabled={locked || busy !== ''}>
@@ -444,9 +459,8 @@ export default function Volunteer() {
         </>}
       </section>
 
-      <section className="panel" aria-labelledby="options-title">
+      {showOptions ? <section className="panel volunteer-options" aria-labelledby="options-title">
         <div className="panel-heading">
-          <div className="heading-icon green-icon"><BedDouble size={20} aria-hidden /></div>
           <h2 id="options-title" tabIndex={-1} ref={optionsHeading}>{placement || activeId || pending ? copy.shelterRequest : copy.options}</h2>
           <DatasetBadge dataset={inventory?.dataset === 'Operator-verified' ? copy.verifiedDataset : copy.simulation} />
         </div>
@@ -483,6 +497,10 @@ export default function Volunteer() {
               <button type="button" className="primary" disabled={!!busy} onClick={() => void find()}>{copy.refreshAvailability}</button>
             </div>}
             <div className="list-caption"><span>{copy.eligible(ranked.options.length)}</span><span>{copy.distanceHeading}</span></div>
+            {hasMatchMap && <button type="button" className="secondary matches-map-link" aria-controls="match-map" onClick={() => {
+              setShowMap(true)
+              requestAnimationFrame(() => matchMapHeading.current?.focus())
+            }}><Map size={16} aria-hidden /> {copy.jumpToMap}</button>}
             {ranked.options.length === 0 && <>
               <Notice>{copy.noFit}</Notice>
               <div className="action-row">
@@ -491,9 +509,17 @@ export default function Volunteer() {
               </div>
             </>}
             <div className="options-list">
-              {ranked.options.map((option, index) => <article className={`option-card${index === 0 ? ' option-best' : ''}`} key={option.shelter.id}>
-                <div className="option-top"><h3 lang="en">{option.shelter.name}</h3>{index === 0 && <span className="recommended">{copy.bestMatch}</span>}</div>
-                <div className="option-meta"><span><MapPin size={14} aria-hidden /> {copy.distance(option.distance_m)}</span><span><Clock3 size={14} aria-hidden /> {copy.verified(option.shelter.last_verified, latestStock?.server_time ?? ranked.server_time)}</span><span className={lastReported ? 'muted' : 'availability'}>{copy.free(option.shelter.available, lastReported)}</span></div>
+              {ranked.options.map((option, index) => <article className={`option-card${index === 0 ? ' option-best' : ''}${mapSelection === option.shelter.id ? ' option-map-selected' : ''}`} key={option.shelter.id}>
+                <div className="option-top">
+                  <div>
+                    {index === 0 && <span className="recommended">{copy.bestMatch}</span>}
+                    <h3 id={`match-${option.shelter.id}`} tabIndex={-1} lang="en">{option.shelter.name}</h3>
+                    <div className="option-meta"><span><MapPin size={14} aria-hidden /> {copy.distance(option.distance_m)}</span><span><Clock3 size={14} aria-hidden /> {copy.verified(option.shelter.last_verified, latestStock?.server_time ?? ranked.server_time)}</span>{criteria.access.map(access => <span key={access}><Accessibility size={14} aria-hidden /> {copy.access[access]}</span>)}</div>
+                  </div>
+                  <div className="option-capacity">
+                    {lastReported ? <small>{copy.free(option.shelter.available, true)}</small> : <><b>{option.shelter.available}</b><small>{copy.freePlaces}</small></>}
+                  </div>
+                </div>
                 <details className="rank-details"><summary>{copy.rankingDetails}</summary><p className="option-reasons" lang="en">{option.reasons.join(' · ')}</p><small lang="en">Travel {option.score.travel} · Scarcity {option.score.capacity_preservation} · Utilisation {option.score.utilisation} · Age {option.score.verification_age} · Total {option.score.total}</small></details>
                 <button className={`${index === 0 ? "primary" : "secondary"} request-button`} disabled={!!busy || !session || lastReported} aria-label={copy.requestAt(option.shelter.name)} onClick={() => void submitHold({
                   key: operationKey(), body: { ...criteria, rescue_id: ranked.rescue_id, shelter_id: option.shelter.id },
@@ -509,8 +535,23 @@ export default function Volunteer() {
               <p>{busy === 'search' ? copy.checkingDetail : copy.searchDetail}</p>
             </div>
           </>}
-        <div className="panel-note"><HeartHandshake size={16} aria-hidden /> {copy.caretakerOnly}</div>
-      </section>
+        {ranked && <div className="panel-note"><HeartHandshake size={16} aria-hidden /> {copy.caretakerOnly}</div>}
+      </section> : null}
+      {hasMatchMap && <aside className="panel volunteer-map" aria-labelledby="match-map-title">
+        <div className="panel-heading atlas-heading"><div>
+          <h2 id="match-map-title" ref={matchMapHeading} tabIndex={-1}>{copy.mapTitle}</h2>
+          <p>{inventory?.dataset === 'Operator-verified' ? copy.distanceHeading : copy.mapSimulation}</p>
+        </div>
+          <button type="button" className="secondary map-toggle" aria-expanded={showMap} aria-controls="match-map" onClick={() => setShowMap(value => !value)}>
+            {showMap ? copy.hideMap : copy.viewMap}
+          </button>
+        </div>
+        <div id="match-map" hidden={!showMap}>
+          {showMap && <ShelterMap pins={matchPins} selected={selectedMatch?.id ?? null} choose={chooseMatch}
+            label={copy.mapTitle} resetLabel={copy.fitMap} loadingLabel={copy.mapLoading} unavailableLabel={copy.mapUnavailable} />}
+          {showMap && selectedMatch && <p className="match-map-selection"><strong lang="en">{selectedMatch.name}</strong><span>{selectedMatch.label}</span></p>}
+        </div>
+      </aside>}
     </div>
   </Frame>
 }

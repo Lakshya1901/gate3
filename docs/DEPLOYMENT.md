@@ -4,7 +4,9 @@ The Gate3 CDK stack defaults to `ap-south-1`. For an account created through
 AWS Settings, use the Region AWS assigned to the project. Live AWS checks
 require an AWS identity with deployment permission and a dedicated synthetic tenant.
 Amplify Hosting serves the static browser build and needs no Git provider
-connection.
+connection. Hosted deployment is currently pending; see
+[AWS preflight](SUBMISSION.md#aws-preflight) for the dated Mumbai errors and
+the subsequent `NoCredentials` check on the local `.state/aws-cli` profile.
 
 ## Preflight
 
@@ -22,8 +24,8 @@ docker build -f backend/Dockerfile -t gate3-lambda:local .
 ```
 
 Confirm that the account can use Lambda images, ECR, Cognito Essentials,
-Amplify Hosting, API Gateway HTTP APIs, DynamoDB, Secrets Manager, EventBridge
-and CloudWatch in the selected region. Use a short-lived role or IAM Identity
+Amplify Hosting, API Gateway HTTP APIs, DynamoDB, Secrets Manager, EventBridge,
+CloudWatch and SNS in the selected region. Use a short-lived role or IAM Identity
 Center profile in the authorized environment. The account must be isolated
 from operational data. Deployment includes the usual CDK bootstrap and
 CloudFormation role assumptions. For Docker behind a TLS proxy, set
